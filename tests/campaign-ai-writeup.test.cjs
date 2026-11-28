@@ -181,3 +181,26 @@ test('portal offline writer is authorized, chooses only own saved mapping, ignor
   tenant='other-tenant';assert.equal((await route.POST(request())).status,409);
   permitted=false;assert.equal((await route.POST(request())).status,403);assert.equal(draftCalls.length,1);
 });
+
+
+test('manual single-field mapping preserves text without AI usage or credit charges',async()=>{
+  const h=service();
+  const contract={name:'business_update',language:'en',body:'Hello {{1}}, update: {{2}}.',keys:['customer_name','update_details']};
+  const result=await h.api.createCampaignWriteup('new-realty',contract,{mode:'improve',brief:'New plots are available for inspection this Saturday.',variables:{}},{},'manual-one',true);
+  assert.equal(result.variables.update_details,'New plots are available for inspection this Saturday.');
+  assert.equal(h.state.calls.length,0);
+  assert.equal(h.state.credits.length,0);
+});
+test('manual relationship campaign maps exact original excerpts and protects facts',async()=>{
+  const brief='Happy new month of December! Contact us to explore property opportunities.';
+  const contract={name:'relationship',language:'en',body:'Hello {{1}}, {{2}} {{3}}',keys:['customer_name','greeting','call_to_action']};
+  const h=service({variables:{greeting:'Happy new month of December!',call_to_action:'Contact us to explore property opportunities.'}});
+  const result=await h.api.createCampaignWriteup('realty',contract,{mode:'improve',brief,variables:{}},{},'manual-two',true);
+  assert.equal(result.variables.greeting,'Happy new month of December!');
+  assert.equal(result.variables.call_to_action,'Contact us to explore property opportunities.');
+  assert.match(h.state.calls[0].systemPrompt,/verbatim/);
+  const altered=service({variables:{greeting:'Happy new month of December!',call_to_action:'Buy a plot today.'}});
+  await assert.rejects(altered.api.createCampaignWriteup('realty',contract,{mode:'improve',brief,variables:{}},{},'manual-three',true),/added text/);
+  const missing=service({variables:{greeting:'Happy new month of December!',call_to_action:''}});
+  await assert.rejects(missing.api.createCampaignWriteup('realty',contract,{mode:'improve',brief,variables:{}},{},'manual-four',true),/call to action/);
+});
