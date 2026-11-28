@@ -82,7 +82,7 @@ async function tenantBilling(context:BrowserContext) {
 }
 test('tenant billing separates reserved credits and available funds',async({page,context})=>{
  await tenantBilling(context);await page.goto('/portal/billing',{waitUntil:'networkidle'});
- await expect(page.getByRole('heading',{name:'Flux Credits',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{level:1,name:/billing$/i})).toBeVisible();
  await expect(page.locator('.portal-metric').filter({hasText:'Reserved credits'})).toContainText('996');
  await expect(page.locator('.portal-metric').filter({hasText:'Available for new work'})).toContainText('4');
  await stableLayout(page);await capture(page,'tenant-billing-capacity');

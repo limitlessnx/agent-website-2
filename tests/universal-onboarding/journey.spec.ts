@@ -8,7 +8,7 @@ test.beforeEach(async ({ context }) => {
 
 test("trial registration reaches a ready workspace with only name and industry", async ({ page, context }, info) => {
   const started = Date.now();
-  const payload = Buffer.from(JSON.stringify({ userId: "qa-owner", email: "owner@example.test", organizationId: "10000000-0000-4000-8000-000000000001", organizationSlug: "qa-general", membershipId: "qa-membership", role: "owner", issuedAt: Date.parse("2026-11-17T08:00:00Z") })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ userId: "qa-progress-edit-chromium-360", email: "owner@example.test", organizationId: "10000000-0000-4000-8000-000000000011", organizationSlug: "qa-general", membershipId: "qa-membership", role: "owner", issuedAt: Date.parse("2026-11-17T08:00:00Z") })).toString("base64url");
   await context.addCookies([{ name: "fluxknight_client_session", value: payload + "." + createHmac("sha256", "synthetic-local-test-secret").update(payload).digest("base64url"), domain: "127.0.0.1", path: "/" }]);
   await page.route("**/api/client-auth/signup", async route => {
     const body = route.request().postDataJSON();

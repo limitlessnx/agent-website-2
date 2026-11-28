@@ -15,7 +15,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run test:manager-onboarding && npm run test:billing && npm run test:industry-presets
-      - run: node --test tests/atomic-owner-trial.test.cjs tests/flutterwave-plan-provisioning.test.cjs tests/client-dashboard-first-onboarding.test.mjs tests/supabase-migration-ledger.test.mjs
+      - run: node --test tests/atomic-owner-trial.test.cjs tests/flutterwave-plan-provisioning.test.cjs tests/checkout-initialization.test.cjs tests/client-dashboard-first-onboarding.test.mjs tests/supabase-migration-ledger.test.mjs
       - name: Changed module lint
         run: npx eslint app/account/setup/SetupForm.tsx app/portal/setup/SetupProgress.tsx app/portal/billing/page.tsx lib/onboarding-*.ts lib/admin-onboarding-summary.ts lib/payments/flutterwave-plans.ts app/api/client-onboarding/events/route.ts components/portal/GettingStartedChecklist.tsx components/portal/OnboardingMilestone.tsx tests/atomic-owner-trial* tests/flutterwave-plan-provisioning.test.cjs
   onboarding-browser:

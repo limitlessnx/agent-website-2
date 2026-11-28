@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Bot, Loader2, Mic, Send, X } from "@/components/admin/ServerIcons";
 import LeoActionCenter from "@/components/leo/LeoActionCenter";
@@ -21,23 +21,34 @@ export default function TenantLeoFloatingButton() {
   const pageContext = { pathname, section: section || "overview", resourceType: resource || section || "portal" };
 
   useEffect(() => {
-    if (open && !voice && window.matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
-  }, [open, voice]);
+    if (!open || voice) return;
+    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
+    else viewportRef.current?.focus({ preventScroll: true });
+  }, [open, voice, viewportRef]);
 
   useEffect(() => {
     const panel = log.current;
     if (open && panel) panel.scrollTop = panel.scrollHeight;
   }, [open, messages, toolCalls, busy]);
 
-  function close() {
+  const close = useCallback(() => {
     setVoice(false);
     setOpen(false);
     launcher.current?.focus({ preventScroll: true });
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); close(); }
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open, close]);
 
   return <>
     <button ref={launcher} type="button" className={`leo-launcher ${pathname === "/portal/campaigns" ? "leo-campaign-launcher" : ""} fixed bottom-6 right-6 z-[120] flex h-12 items-center gap-2 rounded-full border border-violet-300/30 bg-slate-950 px-4 text-sm font-semibold text-white shadow-2xl`} aria-expanded={open} aria-controls={open ? "tenant-leo-chat" : undefined} onClick={() => open ? close() : setOpen(true)}><Bot size={18}/>Super Leo</button>
-    {open && <aside ref={viewportRef} id="tenant-leo-chat" aria-label="Tenant Super Leo" onKeyDown={event => { if (event.key === "Escape") close(); }} className="leo-viewport-panel tenant-leo-viewport fixed inset-x-3 bottom-20 z-[121] flex h-[min(640px,calc(100dvh-100px))] min-h-0 flex-col overflow-hidden rounded-2xl border border-violet-300/25 bg-slate-950 text-white shadow-2xl sm:left-auto sm:right-6 sm:w-[420px]">
+    {open && <aside ref={viewportRef} id="tenant-leo-chat" aria-label="Tenant Super Leo" tabIndex={-1} className="leo-viewport-panel tenant-leo-viewport fixed inset-x-3 bottom-20 z-[121] flex h-[min(640px,calc(100dvh-100px))] min-h-0 flex-col overflow-hidden rounded-2xl border border-violet-300/25 bg-slate-950 text-white shadow-2xl sm:left-auto sm:right-6 sm:w-[420px]">
       <header className="tenant-leo-header flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2">
         <div className="tenant-leo-title"><strong className="block text-base">Super Leo</strong><small className="block text-xs leading-4 text-slate-400">Leo is locked to this organization and your current permissions.</small></div>
         <div className="tenant-leo-header-actions flex gap-1">

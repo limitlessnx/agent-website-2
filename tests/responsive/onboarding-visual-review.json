@@ -1,0 +1,24 @@
+{
+  "status": "reviewed",
+  "reviewer": "Codex implementation review",
+  "reviewedAt": "2026-11-28T20:13:30.712131+00:00",
+  "runtimeSourceCommit": "149206c85f66098ae8f82162d3181d93c03dded1",
+  "captureRun": "https://github.com/limitlessnx/agent-website-2/actions/runs/46159012594",
+  "candidateArtifact": 15269197176,
+  "scope": "Six synthetic organization-management images at 360/430/768/1024/1440/1920px. Not live authenticated acceptance.",
+  "rationale": "Adds owner identity, actual billing/credit availability, persisted setup detail counts and last recorded onboarding activity. Unavailable fixture billing remains explicitly unavailable. Original Phase 2/3 references remain intact.",
+  "criteria": [
+    "All six candidates inspected in a labelled contact sheet; 360px and 1440px inspected at native resolution",
+    "Text and actions fit their containers; purple Fluxknight identity and existing navigation preserved",
+    "No product content masked, comparison thresholds unchanged, no automatic snapshot approval",
+    "Current tenant dashboards retain existing references; new setup checklist is limited to unfinished onboarding"
+  ],
+  "hashes": {
+    "admin-dashboard-clients-chromium-1024.png": "814081f61db9465a0a8e883abb1b23e4c5957666f64d1c9c0aec3c77b41e045b",
+    "admin-dashboard-clients-chromium-1440.png": "de4fcdad908b1f317cf092fca2758d84d9d41e4c4a5505078d2cf20418eda360",
+    "admin-dashboard-clients-chromium-1920.png": "954bf039dfb4ae40558e6dd59935a02b2584a009b1527b4e75f4fc78958c4367",
+    "admin-dashboard-clients-chromium-360.png": "98ffe60046b3655df7917222a0fe2fffb3ab5adc51e1bddbbe8118551dd35bf3",
+    "admin-dashboard-clients-chromium-430.png": "67fea5d11ca421473aa57f02c107fbfe30ba54ed62f0048aeeea3bb4d78d16fe",
+    "admin-dashboard-clients-chromium-768.png": "bab810ae3f90d27a3116d4235d0aa71af9c7a5de37b760b79c8a496ff16fd68f"
+  }
+}
