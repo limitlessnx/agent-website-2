@@ -50,7 +50,7 @@ export default function CampaignComposer({ customers, hotel = false }: { custome
     } catch (reason) { if(!definitiveRejection)setUncertain(true);setError(reason instanceof Error ? reason.message : "Campaign result is unconfirmed. Check it before retrying."); } finally { setSending(false); }
   };
 
-  return <div className="exposure-campaign-grid">
+  return <div className="exposure-campaign-grid" data-campaign-editor>
     <section className="exposure-panel exposure-campaign-card"><header><div><p className="portal-kicker">Meta WhatsApp campaign</p><h2>Choose an approved template</h2><p>Only approved templates with a configured campaign route can be sent.</p></div></header>
       {loadingTemplates ? <p className="exposure-empty">Loading approved templates…</p> : null}
       {!loadingTemplates && !templates.length && !error ? <p className="exposure-empty">No approved templates with a configured campaign route are available yet.</p> : null}

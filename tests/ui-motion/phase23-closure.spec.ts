@@ -73,3 +73,45 @@ test('hotel room and service catalogue configuration is readable without saving 
   await page.getByLabel('Facility or experience name',{exact:true}).fill('Synthetic international guest wellness and concierge experience');await fit(page);
   await info.attach('catalog-configuration',{body:await page.screenshot({animations:'disabled',style:'nextjs-portal{display:none!important}'}),contentType:'image/png'});
 });
+
+
+for(const tenant of [false,true]) test(`${tenant?"Tenant":"Limitless"} campaign typing keeps mobile chrome out of the keyboard viewport`,async({page,context})=>{
+  const width=page.viewportSize()!.width;
+  test.skip(width>900,"Mobile campaign keyboard regression");
+  await authenticate(context,tenant);
+  await page.addInitScript(()=>{
+    let height:number|undefined;
+    const viewport=new EventTarget();
+    Object.defineProperties(viewport,{height:{get:()=>height??innerHeight},width:{get:()=>innerWidth},scale:{get:()=>1},offsetTop:{get:()=>0},offsetLeft:{get:()=>0}});
+    Object.defineProperty(window,"visualViewport",{configurable:true,get:()=>viewport});
+    Object.assign(window,{__campaignKeyboardHeight:(value:number)=>{height=value;viewport.dispatchEvent(new Event("resize"));}});
+  });
+  if(tenant){
+    await page.route("**/api/portal/campaigns/meta-templates",route=>route.fulfill({json:{promotions:[{name:"test_offer",language:"en",purpose:"campaign_promotion",body:"Hello {{1}}, {{2}}. Reply for details.",variable_keys:["customer_name","offer_details"],header:"",footer:"",buttonLabels:[]}],inventory:[]}}));
+    await page.route("**/api/portal/campaigns/contacts",route=>route.fulfill({json:{contacts:[]}}));
+    await page.goto("/portal/campaigns",{waitUntil:"networkidle"});
+  }else{
+    await page.goto("/dashboard/limitless/campaigns",{waitUntil:"networkidle"});
+  }
+  const field=tenant?page.getByRole("textbox",{name:"Message",exact:true}):page.getByRole("textbox",{name:/Selling point or offer/});
+  await expect(field).toBeVisible();
+  expect(await field.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  await field.fill("Synthetic campaign draft, never sent.");
+  await field.focus();
+  const nav=page.locator('nav[aria-label="Mobile primary navigation"]');
+  const launcher=page.locator(".leo-launcher").first();
+  const resize=(height:number)=>page.evaluate(h=>(window as unknown as {__campaignKeyboardHeight:(v:number)=>void}).__campaignKeyboardHeight(h),height);
+  await resize(360);
+  await expect(page.locator("html")).toHaveAttribute("data-campaign-keyboard","open");
+  if(!tenant) await expect(nav).toBeHidden();
+  await expect(launcher).toBeHidden();
+  await fit(page);
+  await expect(field).toHaveValue("Synthetic campaign draft, never sent.");
+  await expect(field).toBeFocused();
+  await resize(1000);
+  await expect(page.locator("html")).not.toHaveAttribute("data-campaign-keyboard","open");
+  if(!tenant) await expect(nav).toBeVisible();
+  await expect(launcher).toBeVisible();
+  await expect(field).toHaveValue("Synthetic campaign draft, never sent.");
+  expect(await page.locator("meta[name=viewport]").getAttribute("content")).not.toMatch(/user-scalable=no|maximum-scale=1(?:,|$)/);
+});

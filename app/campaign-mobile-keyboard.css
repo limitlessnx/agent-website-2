@@ -1,0 +1,23 @@
+/* Avoid iOS focus auto-zoom; apply before focus, without restricting accessibility zoom. */
+@media (max-width: 900px) {
+  :is(.admin-shell,.portal-shell) :is(.campaign-v2,[data-campaign-editor])
+    :is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden])) {
+    font-size: max(16px, 1rem) !important;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    scroll-margin-block: 88px 32px;
+  }
+  html[data-campaign-keyboard="open"] :is(
+    nav[aria-label="Mobile primary navigation"],
+    nav[aria-label="Hotel mobile navigation"],
+    .leo-launcher
+  ) {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+  :is(.admin-shell,.portal-shell) :is(.campaign-v2,[data-campaign-editor]) :is(.campaign-card,.form-grid,label) {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
