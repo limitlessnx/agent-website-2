@@ -154,11 +154,11 @@ export async function renderSlide(input: {
   total: number;
   pillar: string;
   identity?: SocialMediaIdentity;
-}) {
+}, coverGenerator: typeof generateCarouselCover = generateCarouselCover) {
   // Load Next's bundled OG renderer only when rendering a slide. Eager import
   // fails during Trigger's task-file indexing in the independent Node runtime.
   const { ImageResponse } = await import("next/dist/compiled/@vercel/og/index.node.js");
-  const coverImage = input.index === 1 ? await generateCarouselCover(input) : null;
+  const coverImage = input.index === 1 ? await coverGenerator(input) : null;
   if (coverImage) {
     return new ImageResponse(
       <div style={{width:"100%",height:"100%",display:"flex",flexDirection:"column",padding:"56px 68px 48px",background:input.identity?.background||"#090810",color:input.identity?.text||"white",fontFamily:input.identity?.font||"Arial, Helvetica, sans-serif",gap:22}}>
