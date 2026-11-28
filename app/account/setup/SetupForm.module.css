@@ -1,0 +1,11 @@
+.form { width: min(100%, 560px); }
+.industry { position: relative; }
+.options { display: grid; gap: 4px; padding: 6px; margin: 0; max-height: 240px; overflow-y: auto; border: 1px solid #78648e; border-radius: 10px; background: #15101e; }
+.options button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 12px; color: #eee7f7; background: transparent; border: 0; text-align: left; border-radius: 6px; cursor: pointer; font-size: 16px; }
+.options button:hover, .options button:focus-visible { background: #34234d; outline: 2px solid #a78bfa; outline-offset: -2px; }
+.options button[aria-selected=true] { background: #34234d; }
+.form.form input { min-height: 48px; font-size: 16px !important; border: 1px solid #78648e !important; }
+.form > button, .form a { min-height: 44px; }
+.ready { display: grid; gap: 18px; text-align: center; }
+.ready h1 { font-size: 30px; }
+.ready p { color: #c0b4cf; line-height: 1.6; }

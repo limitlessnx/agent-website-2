@@ -23,7 +23,7 @@ test("F login and signup both expose Google account authentication",()=>{
   const signup=read("app/account/signup/SignupForm.tsx");
   assert.match(login,/GoogleAuthButton/);
   assert.match(signup,/GoogleAuthButton/);
-  assert.match(signup,/Create account with Google/);
+  assert.match(signup,/Continue with Google/);
 });
 
 test("F Google Calendar OAuth requests offline narrow calendar scopes",()=>{

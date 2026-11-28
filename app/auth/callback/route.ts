@@ -10,6 +10,7 @@ import {
   clearPendingClientSetupSession,
   getClientAccountMode,
   getClientOAuthContext,
+  getPendingClientSetupSession,
   getClientSession,
   getMembershipForOrganization,
   getPrimaryMembership,
@@ -40,8 +41,8 @@ export async function GET(request:NextRequest){
     return NextResponse.redirect(new URL("/account/login?error=google_oauth",origin));
   }
 
-  const context=await getClientOAuthContext();
-  const nextPath=safeNext(context?.nextPath);
+  let context=await getClientOAuthContext();
+
   const supabase=await createClient();
   const {data,error}=await supabase.auth.exchangeCodeForSession(code);
 
@@ -57,6 +58,11 @@ export async function GET(request:NextRequest){
     return NextResponse.redirect(new URL("/account/login?error=google_email",origin));
   }
 
+  if(!context){
+    const pending=await getPendingClientSetupSession();
+    if(pending?.userId===data.user.id)context={...pending,nextPath:pending.nextPath||"/portal"};
+  }
+  const nextPath=safeNext(context?.nextPath);
   await clearAdminSession();
   await clearClientSession();
   await clearManagerSession();
@@ -138,15 +144,16 @@ export async function GET(request:NextRequest){
     return NextResponse.redirect(new URL("/manage-organizations",origin));
   }
 
+  const ownerSetup = accountMode === "organization" || context?.trialPlan === "basic" || data.user.user_metadata?.trial_plan === "basic";
   await setPendingClientSetupSession({
     userId:data.user.id,
     email,
     invitationToken:context?.invitationToken,
-    nextPath:accountMode==="organization"?nextPath:"/account/choose-mode",
+    nextPath:ownerSetup?"/portal":"/account/choose-mode",
     txRef:context?.txRef,
-    trialPlan:context?.trialPlan,
+    trialPlan:context?.trialPlan||(data.user.user_metadata?.trial_plan==="basic"?"basic":""),
     issuedAt:Date.now(),
   });
   await clearClientOAuthContext().catch(()=>undefined);
-  return NextResponse.redirect(new URL(accountMode==="organization"?"/account/setup":"/account/choose-mode?source=google&new_account=1",origin));
+  return NextResponse.redirect(new URL(ownerSetup?"/account/setup":"/account/choose-mode?source=google&new_account=1",origin));
 }

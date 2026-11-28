@@ -1,0 +1,15 @@
+export const organizationIndustries = [
+  { slug: "real-estate", label: "Real estate" },
+  { slug: "hotels", label: "Hotels & hospitality" },
+  { slug: "photography-studio", label: "Photography studio" },
+  { slug: "beauty-salons", label: "Beauty, spa & wellness" },
+  { slug: "professional-services", label: "Professional services" },
+  { slug: "sales-companies", label: "Sales company" },
+  { slug: "clinics", label: "Clinic" },
+  { slug: "restaurants", label: "Restaurant" },
+  { slug: "auto-shops", label: "Automotive business" },
+  { slug: "gyms", label: "Gym & fitness" },
+  { slug: "ecommerce", label: "Ecommerce" },
+  { slug: "service-businesses", label: "Service business" },
+  { slug: "other", label: "General or other business" },
+] as const;

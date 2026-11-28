@@ -24,3 +24,11 @@ export async function getRequestBillingRegion() {
   const region = resolveBillingRegionFromHeaders(requestHeaders);
   return { region, currency: currencyForRegion(region) };
 }
+
+// Checkout display and initialization must use the same selected pricing view.
+export function resolveCheckoutBillingRegion(input: Headers, savedPricingView?: string): BillingRegion {
+  const detected = resolveBillingRegionFromHeaders(input);
+  const cookie = input.get("cookie")?.split(";").map(value => value.trim())
+    .find(value => value.startsWith("fluxknight-pricing-view="))?.split("=")[1];
+  return detected === "NG" && (savedPricingView || cookie) === "international" ? "INTERNATIONAL" : detected;
+}

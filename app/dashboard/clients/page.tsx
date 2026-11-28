@@ -1,3 +1,5 @@
+import { getOnboardingSections } from "@/lib/onboarding-progress";
+import { getAdminOnboardingSummaries } from "@/lib/admin-onboarding-summary";
 import {
   PageHeader,
   MetricCard,
@@ -38,6 +40,7 @@ export default async function ClientsPage() {
         : "Unable to load client onboarding records.";
   }
 
+  const summaries = await getAdminOnboardingSummaries(profiles.map(profile => profile.organization_id)).catch(() => null);
   const configured = profiles.filter(
     (profile) => profile.status !== "in_progress",
   ).length;
@@ -126,6 +129,16 @@ export default async function ClientsPage() {
                   <Mail size={13} />{" "}
                   {profile.business_email || "No business email"} ·{" "}
                   {profile.industry || "Industry not selected"}
+                </span>
+                <span>Owner account: {profile.user_id}</span>
+                <span>Subscription: {summaries?.get(profile.organization_id)?.status || "Unavailable"}
+                  {summaries?.get(profile.organization_id)?.trialEndsAt ? " · Trial ends " + new Intl.DateTimeFormat("en-NG", {dateStyle:"medium"}).format(new Date(summaries!.get(profile.organization_id)!.trialEndsAt!)) : ""}
+                </span>
+                <span>Flux Credits: {summaries?.get(profile.organization_id)?.balance ?? "Unavailable"} remaining
+                  · {summaries?.get(profile.organization_id)?.allowance ?? "Unavailable"} cycle allowance
+                </span>
+                <span>Setup: {getOnboardingSections(profile).filter(section => section.saved).length} of 5 sections with saved details
+                  · Last activity {summaries?.get(profile.organization_id)?.lastActivity ? new Intl.DateTimeFormat("en-NG", {dateStyle:"medium"}).format(new Date(summaries!.get(profile.organization_id)!.lastActivity!)) : "Not recorded"}
                 </span>
                 <span>
                   <StatusBadge

@@ -11,8 +11,8 @@ export default function VerifyEmailClient({ email, txRef = "", nextPath = "/port
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const safeNext = nextPath.startsWith("/") ? nextPath : "/portal";
-  const loginHref = txRef ? `/account/login?tx_ref=${encodeURIComponent(txRef)}&next=${encodeURIComponent(safeNext)}` : "/account/login";
+  const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") && !nextPath.includes("\\") ? nextPath : "/portal";
+  const loginHref = txRef ? `/account/login?tx_ref=${encodeURIComponent(txRef)}&next=${encodeURIComponent(safeNext)}` : `/account/login?next=${encodeURIComponent(safeNext)}`;
 
   useEffect(() => {
     if (seconds <= 0) return;

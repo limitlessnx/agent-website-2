@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
     const passwordConfirmation = String(body.password_confirmation || "");
     const invitationToken = String(body.invitation_token || "").trim();
     const joiningOrganization = Boolean(invitationToken);
+    const trialPlan = !joiningOrganization && body.trial_plan === "basic" ? "basic" : "";
     const accountChoicePath = "/account/choose-mode";
     const invitationNextPath = safeInternalPath(body.post_signup_path, "/portal");
     const nextPath = joiningOrganization ? invitationNextPath : accountChoicePath;
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Passwords do not match." }, { status: 400 });
     }
 
-    const auth = await signUpClient(email, password, fullName);
+    const auth = await signUpClient(email, password, fullName, { trialPlan, redirectOrigin: request.url ? new URL(request.url).origin : undefined });
     if (!auth.access_token) {
       if (auth.user?.id) {
         await setPendingClientSetupSession({
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
           invitationToken: joiningOrganization ? invitationToken : undefined,
           nextPath,
           txRef: txRef || undefined,
-          trialPlan: "",
+          trialPlan,
           issuedAt: Date.now(),
         });
       }
@@ -113,7 +114,7 @@ export async function POST(request: NextRequest) {
       email: auth.user.email || email,
       nextPath: accountChoicePath,
       txRef: txRef || undefined,
-      trialPlan: "",
+      trialPlan,
       issuedAt: Date.now(),
     });
     return NextResponse.json({
@@ -121,9 +122,9 @@ export async function POST(request: NextRequest) {
       signed_in: true,
       account_mode: "unselected",
       requires_email_confirmation: false,
-      requires_account_choice: true,
-      requires_workspace_setup: false,
-      redirect_to: accountChoicePath,
+      requires_account_choice: trialPlan !== "basic",
+      requires_workspace_setup: trialPlan === "basic",
+      redirect_to: trialPlan === "basic" ? "/account/setup" : accountChoicePath,
     }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to create account.";

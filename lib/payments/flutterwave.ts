@@ -17,6 +17,7 @@ export async function flutterwaveRequest<T>(path: string, init: RequestInit = {}
       ...(init.headers || {}),
     },
     cache: "no-store",
+    signal: init.signal || AbortSignal.timeout(20000),
   });
 
   const payload = await response.json().catch(() => null);

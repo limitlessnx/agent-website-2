@@ -1,0 +1,52 @@
+name: Universal onboarding and billing
+on:
+  pull_request:
+    branches: [main]
+    paths: ['app/account/**', 'app/auth/**', 'app/api/client-auth/**', 'app/api/client-onboarding/**', 'app/api/payments/**', 'app/checkout/**', 'app/portal/**', 'lib/client-auth.ts', 'lib/client-onboarding.ts', 'lib/onboarding-*.ts', 'lib/organization-industries.ts', 'lib/payments/**', 'supabase/migrations/**', 'tests/*onboarding*', 'tests/atomic-owner*', 'tests/flutterwave*', 'tests/universal-onboarding/**', 'playwright.onboarding.config.ts', '.github/workflows/universal-onboarding.yml']
+  workflow_dispatch:
+jobs:
+  onboarding-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run test:manager-onboarding && npm run test:billing && npm run test:industry-presets
+      - run: node --test tests/atomic-owner-trial.test.cjs tests/flutterwave-plan-provisioning.test.cjs tests/client-dashboard-first-onboarding.test.mjs tests/supabase-migration-ledger.test.mjs
+      - name: Changed module lint
+        run: npx eslint app/account/setup/SetupForm.tsx app/portal/setup/SetupProgress.tsx app/portal/billing/page.tsx lib/onboarding-*.ts lib/admin-onboarding-summary.ts lib/payments/flutterwave-plans.ts app/api/client-onboarding/events/route.ts components/portal/GettingStartedChecklist.tsx components/portal/OnboardingMilestone.tsx tests/atomic-owner-trial* tests/flutterwave-plan-provisioning.test.cjs
+  onboarding-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright test --config playwright.onboarding.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: universal-onboarding-evidence, path: test-results/}
+  trial-concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_DB: workspace_test, POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres}
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node tests/workspace-provisioning-concurrency.mjs
+        env: {WORKSPACE_TEST_DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/workspace_test'}
+      - run: createdb -h 127.0.0.1 -U postgres onboarding_test
+        env: {PGPASSWORD: postgres}
+      - run: node tests/atomic-owner-trial-concurrency.mjs
+        env: {ONBOARDING_TEST_DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/onboarding_test'}

@@ -44,11 +44,30 @@ function createSignedToken(value:Record<string,unknown>){const payload=Buffer.fr
 function readSignedToken<T>(token:string|undefined,ttlSeconds:number):T|null{if(!token)return null;const[payload,signature]=token.split(".");if(!payload||!signature||!safeEqual(signature,sign(payload)))return null;try{const value=JSON.parse(Buffer.from(payload,"base64url").toString("utf8")) as T&{issuedAt?:number};if(!value.issuedAt||Date.now()-value.issuedAt>ttlSeconds*1000)return null;return value}catch{return null}}
 async function authRequest(path:string,body:Record<string,unknown>){const{url,anonKey,projectRef}=authConfig();let response:Response;try{response=await fetch(`${url}/auth/v1/${path}`,{method:"POST",headers:{apikey:anonKey,Authorization:`Bearer ${anonKey}`,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"})}catch(error){console.error("Fluxknight Supabase Auth connection failed",{projectRef,error:error instanceof Error?error.message:String(error)});throw new Error("Account service is temporarily unavailable.")}const result=(await response.json().catch(()=>({}))) as SupabaseAuthResponse;if(!response.ok)throw new Error(result.error_description||result.msg||result.error||"Authentication failed.");return result}
 
-export async function signUpClient(email:string,password:string,fullName:string,onboarding?:{companyName?:string;companySlug?:string;templateSlug?:string;agentFamilyName?:string}){
- return authRequest("signup",{email,password,data:{full_name:fullName,company_name:onboarding?.companyName||"",company_slug:onboarding?.companySlug||"",template_slug:onboarding?.templateSlug||"",agent_family_name:onboarding?.agentFamilyName||onboarding?.companyName||""}});
+export async function signUpClient(email:string,password:string,fullName:string,onboarding?:{companyName?:string;companySlug?:string;templateSlug?:string;agentFamilyName?:string;trialPlan?:""|"basic";redirectOrigin?:string}){
+ const {createClient}=await import("@/lib/supabase/server");
+ const supabase=await createClient();
+ const callback=new URL("/auth/callback",onboarding?.redirectOrigin||process.env.NEXT_PUBLIC_SITE_URL||"https://fluxknight.space");
+ const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:callback.toString(),data:{full_name:fullName,trial_plan:onboarding?.trialPlan||"",company_name:onboarding?.companyName||"",company_slug:onboarding?.companySlug||"",template_slug:onboarding?.templateSlug||"",agent_family_name:onboarding?.agentFamilyName||onboarding?.companyName||""}}});
+ if(error)throw new Error(error.message);
+ if(data.user?.id){
+  const {recordOnboardingMilestone}=await import("@/lib/onboarding-analytics");
+  await recordOnboardingMilestone("registration_started",data.user.id);
+  await recordOnboardingMilestone("account_created",data.user.id);
+ }
+ return {...(data.session||{}),user:data.user||undefined};
 }
-export async function resendClientVerification(email:string){return authRequest("resend",{type:"signup",email})}
-export async function signInClient(email:string,password:string){return authRequest("token?grant_type=password",{email,password})}
+export async function resendClientVerification(email:string,redirectOrigin?:string){
+ const {createClient}=await import("@/lib/supabase/server");
+ const supabase=await createClient();
+ const {error}=await supabase.auth.resend({type:"signup",email,options:{emailRedirectTo:new URL("/auth/callback",redirectOrigin||process.env.NEXT_PUBLIC_SITE_URL||"https://fluxknight.space").toString()}});
+ if(error)throw new Error(error.message);
+}
+export async function signInClient(email:string,password:string){
+ const result=await authRequest("token?grant_type=password",{email,password});
+ if(result.user?.email_confirmed_at){const {recordOnboardingMilestone}=await import("@/lib/onboarding-analytics");await recordOnboardingMilestone("email_verified",result.user.id);}
+ return result;
+}
 
 type SupabaseAdminUser={id:string;email?:string;user_metadata?:Record<string,unknown>};
 type SupabaseAdminUsersResponse={users?:SupabaseAdminUser[]};

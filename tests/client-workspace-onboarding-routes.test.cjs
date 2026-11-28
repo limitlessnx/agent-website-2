@@ -22,6 +22,7 @@ function setupRoute(overrides = {}) {
   };
   const route = load('app/api/client-auth/setup-workspace/route.ts', {
     'next/server': nextServer,
+    '@/lib/organization-industries': load('lib/organization-industries.ts'),
     '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'verified-user-id', email: 'owner@example.test', email_confirmed_at: overrides.unverified ? null : '2026-11-18' } } }) } }) },
     '@/lib/client-onboarding': { provisionClientWorkspace: async input => calls.provision.push(input) },
     '@/lib/client-auth': { getClientAccountMode: async () => 'organization', ...auth, ...overrides.auth },
@@ -104,6 +105,7 @@ test('workspace setup uses the signed pending user, forwards the selected indust
     organizationSlug: 'haven-homes',
     industrySlug: 'real-estate',
     businessEmail: 'owner@example.test',
+    startTrial: false,
   });
   assert.equal(route.calls.sessions[0].userId, 'verified-user-id');
   assert.equal(response.body.redirect_to, '/onboarding?tx_ref=payment-ref');
