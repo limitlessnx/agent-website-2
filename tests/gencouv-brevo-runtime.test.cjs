@@ -98,3 +98,28 @@ test('Brevo batch uses recipient-specific HTTPS links and leaves returned IDs un
   await api.submitGencouvBrevoBatch([{ ...emails[0], unsubscribeUrl: 'javascript:alert(1)' }], batch);
   assert.equal(calls, 1);
 });
+
+test('receipt lookup uses a scalar batch tag and verifies sender, tag and recipient fields', async () => {
+  const normalize = load(path.resolve('lib/gencouv-brevo-events.ts'), { 'server-only': {} });
+  const sender = senders[0];
+  const now = new Date().toISOString();
+  const report = load(path.resolve('lib/gencouv-brevo-reconcile.ts'), {
+    'server-only': {},
+    '@/lib/gencouv-brevo-events': normalize,
+  }, '', {
+    process: { env }, URL, AbortSignal,
+    fetch: async value => {
+      const url = new URL(value);
+      assert.equal(url.searchParams.get('tags'), 'gencouv-' + batch);
+      return Response.json({ events: [
+        { from: 'Gencouv <' + sender + '>', tag: 'gencouv-' + batch, event: 'delivered', email: 'synthetic@example.test', messageId: '<synthetic@smtp.brevo.test>', date: now },
+        { from: 'other@first.example.test', tag: 'gencouv-' + batch, event: 'delivered', email: 'synthetic@example.test', messageId: '<unrelated@smtp.brevo.test>', date: now },
+        { from: sender, tag: 'gencouv-unrelated', event: 'delivered', email: 'synthetic@example.test', messageId: '<wrong-tag@smtp.brevo.test>', date: now },
+      ] });
+    },
+  });
+  const result = await report.readBrevoBatchEvents(batch, sender);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].providerId, '<synthetic@smtp.brevo.test>');
+  assert.equal(result[0].type, 'delivered');
+});
