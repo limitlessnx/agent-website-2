@@ -137,7 +137,7 @@ export default function SetupProgress({profile}:{profile:ClientOnboardingProfile
               <label key={value}><input type="checkbox" checked={draft.business_goals.includes(value)}
                 onChange={() => toggle("business_goals", value)} />{label}</label>)}</div>
             <button type="button" className="portal-button secondary" onClick={() => save("stay")} disabled={busy || !dirty}>Save Maia details</button>
-            <MaiaOnboardingPreview saved={!dirty && !busy}/>
+            <MaiaOnboardingPreview key={JSON.stringify(baseline)} saved={!dirty && !busy}/>
             <Link className="portal-button secondary" href="/portal/agents">Review connected systems</Link>
           </>}
           {step === 2 && <>
