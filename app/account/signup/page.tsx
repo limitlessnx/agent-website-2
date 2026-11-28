@@ -11,7 +11,7 @@ export default async function ClientSignupPage({ searchParams }: { searchParams:
   const params = await searchParams;
   return (
     <AuthExperience mode="signup">
-      <SignupForm txRef={String(params.tx_ref || "")} nextPath={String(params.next || "/portal")} invitationToken={String(params.invitation_token || params.invite || "")} />
+      <SignupForm trialPlan={params.trial === "basic" ? "basic" : ""} txRef={String(params.tx_ref || "")} nextPath={String(params.next || "/portal")} invitationToken={String(params.invitation_token || params.invite || "")} />
     </AuthExperience>
   );
 }

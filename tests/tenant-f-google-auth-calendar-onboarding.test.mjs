@@ -23,7 +23,7 @@ test("F login and signup both expose Google account authentication",()=>{
   const signup=read("app/account/signup/SignupForm.tsx");
   assert.match(login,/GoogleAuthButton/);
   assert.match(signup,/GoogleAuthButton/);
-  assert.match(signup,/Create account with Google/);
+  assert.match(signup,/Continue with Google/);
 });
 
 test("F Google Calendar OAuth requests offline narrow calendar scopes",()=>{
@@ -452,8 +452,8 @@ test("F3 password recovery uses Supabase recovery without exposing credentials a
   const recovery=read("app/auth/recovery/route.ts");
   const reset=read("app/api/client-auth/reset-password/route.ts");
   const auth=read("lib/client-auth.ts");
-  assert.match(forgot,/\/auth\/v1\/recover/);
-  assert.match(forgot,/redirect_to/);
+  assert.match(forgot,/resetPasswordForEmail/);
+  assert.match(forgot,/redirectTo: callback\.toString\(\)/);
   assert.doesNotMatch(forgot,/service_role|SERVICE_ROLE/);
   assert.match(recovery,/exchangeCodeForSession/);
   assert.match(recovery,/setPendingPasswordReset/);

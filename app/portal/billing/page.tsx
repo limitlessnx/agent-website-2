@@ -1,3 +1,7 @@
+import { headers } from "next/headers";
+import { getPublicCatalog } from "@/lib/payments/catalog";
+import { resolveCheckoutBillingRegion } from "@/lib/payments/region";
+import { getOrganizationDisplayName } from "@/lib/organization-display-name";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CreditCard, WalletCards } from "@/components/admin/ServerIcons";
@@ -11,6 +15,10 @@ import FluxCreditTopUpForm from "./FluxCreditTopUpForm";
 
 export const metadata = { title: "Billing | Fluxknight" };
 export const dynamic = "force-dynamic";
+
+function remainingTrialDays(endsAt: string) {
+  return Math.max(0, Math.ceil((Date.parse(endsAt) - Date.now()) / 86400000));
+}
 
 function formatDate(value: string | null) {
   if (!value) return "Not scheduled";
@@ -33,6 +41,8 @@ export default async function PortalBillingPage() {
   if (!session.isAdminPreview && (!access || !["billing.view", "billing.manage"].some((permission) => access.permissions.has(permission)))) redirect("/portal");
   const canManageBilling = Boolean(access?.permissions.has("billing.manage"));
   const admin = createAdminClient();
+  const region = resolveCheckoutBillingRegion(await headers());
+  const [plans, organizationName] = await Promise.all([getPublicCatalog(region), getOrganizationDisplayName(session.organizationId)]);
   const [wallet, commercial, ledgerResult, businessValue] = await Promise.all([
     getFluxBillingSummary(session.organizationId),
     getFluxCommercialSnapshot(session.organizationId),
@@ -51,10 +61,28 @@ export default async function PortalBillingPage() {
       <section className="portal-hero">
         <div>
           <p className="portal-kicker">Billing</p>
-          <h1>Flux Credits</h1>
+          <h1>{organizationName} billing</h1>
           <p>Track your credit balance, renewal date, usage, and credit transactions.</p>
         </div>
         <div className="portal-status-badge"><span>Plan</span><strong>{wallet.planName}</strong></div>
+      </section>
+      {wallet.trialEndsAt ? <section className="portal-card" role="status">
+        <h2>Basic free trial</h2>
+        <p>{remainingTrialDays(wallet.trialEndsAt)} days remaining · Ends {formatDate(wallet.trialEndsAt)}</p>
+      </section> : null}
+      <section id="plans" className="portal-card">
+        <div className="portal-card-head"><div><h2>Choose your plan</h2><p>Review the recurring monthly price before opening secure checkout.</p></div></div>
+        <div className="portal-grid">
+          {plans.map(plan => <article key={plan.slug} className="portal-card">
+            <h3>{plan.name}</h3>
+            <p>{plan.description}</p>
+            <strong>{plan.custom ? "Custom pricing" : new Intl.NumberFormat(region === "NG" ? "en-NG" : "en-US", { style: "currency", currency: plan.currency, maximumFractionDigits: 0 }).format(plan.recurringFee) + " / month"}</strong>
+            {!plan.custom && <p>{Number(plan.metadata.monthly_credits).toLocaleString()} Flux Credits per month</p>}
+            {canManageBilling && <div className="portal-actions">
+              <Link className="portal-button secondary" href={plan.custom || ["active", "past_due", "grace_period"].includes(commercial.subscription?.status || "") ? "/contact" : "/checkout?plan=" + plan.slug}>{plan.custom ? "Discuss Business+" : ["active", "past_due", "grace_period"].includes(commercial.subscription?.status || "") ? "Discuss plan change" : "Choose " + plan.name}</Link>
+            </div>}
+          </article>)}
+        </div>
       </section>
       {wallet.customerMessage ? (
         <section className="portal-card" style={{ borderColor: wallet.chargeableAiPaused ? "#ef4444" : "#f59e0b" }}>
@@ -104,7 +132,7 @@ export default async function PortalBillingPage() {
         <article className="portal-card">
           <div className="portal-card-head"><div><h2>Top up Flux Credits</h2><p>1 Flux Credit = $0.01 of customer-facing usage value. Minimum top-up: $10 = 1,000 credits.</p></div></div>
           {canManageBilling && wallet.canTopUp ? <FluxCreditTopUpForm /> : canManageBilling ? <p className="portal-empty">Top-ups become available after the Basic trial converts.</p> : <p className="portal-empty">You have read-only billing access. Ask an organization owner or billing manager to purchase credits.</p> }
-          <div className="portal-actions" style={{marginTop:20}}><Link className="portal-button secondary" href="/pricing#plan-details">Upgrade plan</Link></div>
+          <div className="portal-actions" style={{marginTop:20}}><Link className="portal-button secondary" href="#plans">Upgrade plan</Link></div>
           <p className="portal-empty">Top-ups increase usage capacity only. They do not unlock higher-plan features.</p>
         </article>
       </section>

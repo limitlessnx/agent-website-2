@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A valid email is required." }, { status: 400 });
     }
 
-    await resendClientVerification(email);
+    await resendClientVerification(email, new URL(request.url).origin);
     return NextResponse.json({ ok: true, message: "Verification email sent." });
   } catch (error) {
     return NextResponse.json(

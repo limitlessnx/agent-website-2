@@ -79,6 +79,7 @@ export async function provisionClientWorkspace(input: {
   organizationSlug?: string;
   industrySlug: string;
   businessEmail?: string;
+  startTrial?: boolean;
 }) {
   const validated = validateProvisionClientInput({
     userId: input.userId,
@@ -93,9 +94,9 @@ export async function provisionClientWorkspace(input: {
   return supabaseServerRequest<ProvisionClientOrganizationResult & {
     industry_slug: string;
     workspace_mode: "free";
-    trial_started: false;
+    trial_started: boolean;
   }>(
-    "rpc/provision_client_workspace",
+    input.startTrial ? "rpc/provision_client_trial_workspace" : "rpc/provision_client_workspace",
     {
       method: "POST",
       body: JSON.stringify({
@@ -107,4 +108,11 @@ export async function provisionClientWorkspace(input: {
       }),
     },
   );
+}
+
+export async function activateClientBasicTrial(organizationId: string) {
+  return supabaseServerRequest<{ started: boolean; reason?: string; trial_ends_at?: string; credit_limit?: number }>("rpc/start_fluxknight_basic_free_trial", {
+    method: "POST",
+    body: JSON.stringify({ target_organization_id: organizationId }),
+  });
 }

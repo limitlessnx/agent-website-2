@@ -10,9 +10,10 @@ type SignupFormProps = {
   txRef?: string;
   nextPath?: string;
   invitationToken?: string;
+  trialPlan?: "" | "basic";
 };
 
-export default function SignupForm({ txRef = "", nextPath = "/portal", invitationToken = "" }: SignupFormProps) {
+export default function SignupForm({ txRef = "", nextPath = "/portal", invitationToken = "", trialPlan = "" }: SignupFormProps) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -45,6 +46,7 @@ export default function SignupForm({ txRef = "", nextPath = "/portal", invitatio
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           full_name: data.get("full_name"),
+          trial_plan: invitationToken ? "" : trialPlan,
           email,
           password,
           password_confirmation: passwordConfirmation,
@@ -64,7 +66,7 @@ export default function SignupForm({ txRef = "", nextPath = "/portal", invitatio
         const verify = new URL("/account/verify-email", window.location.origin);
         verify.searchParams.set("email", email);
         if (txRef) verify.searchParams.set("tx_ref", txRef);
-        verify.searchParams.set("next", invitationToken ? safeNext : "/account/choose-mode");
+        verify.searchParams.set("next", invitationToken ? safeNext : trialPlan === "basic" ? "/account/setup" : "/account/choose-mode");
         router.push(`${verify.pathname}${verify.search}`);
         return;
       }
@@ -84,10 +86,10 @@ export default function SignupForm({ txRef = "", nextPath = "/portal", invitatio
     <form onSubmit={submit} className="admin-login-card">
       <div>
         <h1>Create your Fluxknight account</h1>
-        <p className="admin-muted">Create your account, then choose Organization owner or Manager. Managers join an existing business with its Access ID and owner approval.</p>
+        <p className="admin-muted">{trialPlan === "basic" ? "Start your 14-day Basic trial with 250 Flux Credits. No payment card required." : "Create your account to open a business workspace or join an existing organization."}</p>
       </div>
       {txRef ? <p className="admin-form-message">Payment confirmed. Create your account to continue.</p> : null}
-      <GoogleAuthButton nextPath={safeNext} label="Create account with Google" txRef={txRef} trialPlan="" invitationToken={invitationToken} />
+      <GoogleAuthButton nextPath={safeNext} label="Continue with Google" txRef={txRef} trialPlan={invitationToken ? "" : trialPlan} invitationToken={invitationToken} />
       <p className="admin-muted">or create your account with email</p>
       <label>Full name<input name="full_name" required minLength={2} autoComplete="name" /></label>
       <label>Email<input name="email" type="email" required autoComplete="email" /></label>

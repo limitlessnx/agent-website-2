@@ -48,6 +48,7 @@ export default function CheckoutClient({ plan, customer }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planSlug: plan.slug,
+          currency: plan.currency,
           billingType: "subscription",
           customer: { name, email, phone },
         }),
@@ -89,9 +90,9 @@ export default function CheckoutClient({ plan, customer }: Props) {
         <div style={{ display: "grid", gap: 11 }}>
           {[
             "Your monthly subscription starts after successful payment",
-            "Payment is verified before onboarding is unlocked",
+            "Payment is verified before paid features and credits are activated",
             "Your selected currency and monthly plan stay attached to the checkout record",
-            "After successful payment you continue directly to onboarding",
+            "After payment you return to your workspace",
           ].map((item) => (
             <span key={item} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
               <CheckCircle2 size={17} />{item}
@@ -134,7 +135,7 @@ export default function CheckoutClient({ plan, customer }: Props) {
           {busy ? "Opening secure checkout…" : `Pay ${money(dueToday, plan.currency)}`}
           {!busy ? <ArrowRight size={17} /> : null}
         </button>
-        <Link href="/pricing" className="button-secondary" style={{ marginTop: 10, width: "100%", justifyContent: "center" }}>Back to pricing</Link>
+        <Link href={customer ? "/portal/billing" : "/pricing"} className="button-secondary" style={{ marginTop: 10, width: "100%", justifyContent: "center" }}>{customer ? "Back to workspace billing" : "Back to pricing"}</Link>
       </article>
     </section>
   );

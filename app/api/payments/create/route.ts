@@ -1,9 +1,10 @@
 import { assertOrganizationOwner, getOrganizationAccessContext } from "@/lib/organization-membership";
+import { getOrganizationDisplayName } from "@/lib/organization-display-name";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseRest } from "@/lib/supabase-server-rest";
 import { getPublicPlan } from "@/lib/payments/catalog";
-import { currencyForRegion, resolveBillingRegionFromHeaders } from "@/lib/payments/region";
+import { currencyForRegion, resolveCheckoutBillingRegion } from "@/lib/payments/region";
 import { flutterwaveRequest } from "@/lib/payments/flutterwave";
 import { getClientSession } from "@/lib/client-auth";
 
@@ -38,9 +39,18 @@ export async function POST(request: Request) {
       if (clientSession.isAdminPreview) return NextResponse.json({ error: "Tenant preview is read-only." }, { status: 403 });
       try { assertOrganizationOwner(await getOrganizationAccessContext(clientSession.organizationId, clientSession.userId)); } catch { return NextResponse.json({ error: "Only the organization owner can manage billing." }, { status: 403 }); }
     }
+    if (clientSession) {
+      const current = await supabaseRest<Array<{ status: string; provider_subscription_id: string | null }>>(
+        `organization_subscriptions?select=status,provider_subscription_id&organization_id=eq.${encodeURIComponent(clientSession.organizationId)}&status=in.(active,past_due,grace_period,suspended,pending)&limit=10`,
+      );
+      if (current.some(subscription => subscription.status !== "pending" || subscription.provider_subscription_id)) return NextResponse.json({ error: "Your organization already has a paid subscription. Contact billing to change its recurring plan safely." }, { status: 409 });
+    }
     const customerName = typeof body?.customer?.name === "string" && body.customer.name.trim()
       ? body.customer.name.trim()
-      : clientSession?.organizationSlug || "Fluxknight Client";
+      : clientSession ? await getOrganizationDisplayName(clientSession.organizationId) : "Fluxknight Client";
+    if (body?.currency && body.currency !== "NGN" && body.currency !== "USD") {
+      return NextResponse.json({ error: "Choose a supported billing currency." }, { status: 400 });
+    }
     const customerPhone = typeof body?.customer?.phone === "string" ? body.customer.phone.trim() : null;
     const customerEmail = clientSession?.email || (typeof body?.customer?.email === "string" ? body.customer.email.trim().toLowerCase() : "");
 
@@ -48,8 +58,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Plan and a valid customer email are required." }, { status: 400 });
     }
 
-    const region = resolveBillingRegionFromHeaders(request.headers);
+    const region = resolveCheckoutBillingRegion(request.headers);
     const currency = currencyForRegion(region);
+    if (body?.currency && body.currency !== currency) return NextResponse.json({ error: "Your pricing region changed. Refresh checkout to review the current amount." }, { status: 409 });
     const plan = await getPublicPlan(planSlug, region);
     if (!plan) return NextResponse.json({ error: currency === "USD" ? "This international price is not configured yet." : "That plan is unavailable." }, { status: 409 });
     if (plan.custom) return NextResponse.json({ error: "Business+ requires a custom configuration before payment." }, { status: 409 });

@@ -43,6 +43,7 @@ test('all live checkout routes deny manager before provider, wallet or database 
     '@/lib/supabase/admin':{createAdminClient:()=>{throw Error('unexpected database mutation')}},
     '@/lib/supabase-server-rest':{supabaseRest:()=>{throw Error('unexpected database mutation')}},
     '@/lib/flux-credits':{getFluxWalletSummary:()=>{throw Error('unexpected wallet read')}},
+    '@/lib/organization-display-name':{getOrganizationDisplayName:()=>{throw Error('unexpected organization read before authorization')}},
     '@/lib/flux-topups':{},'@/lib/payments/region':{},'@/lib/payments/flutterwave':{},'@/lib/payments/catalog':{},
    });
    const response=await route.POST({headers:new Headers(),json:async()=>({planSlug:'test',amountUsd:10})});assert.equal(response.status,403,file);

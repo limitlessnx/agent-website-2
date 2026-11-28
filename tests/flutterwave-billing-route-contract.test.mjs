@@ -36,9 +36,10 @@ test("webhook requires signature and server-side verification", () => {
 
 test("trial conversion preserves the existing organization subscription", () => {
   const code = source("lib/payments/activate-paid-trial.ts");
-  assert.match(code, /organization_subscriptions\?id=eq/);
-  assert.match(code, /status=eq\.trialing/);
-  assert.match(code, /trial_ends_at:\s*null/);
+  assert.match(code, /rpc\/activate_initial_flutterwave_checkout/);
+  const migration = source("supabase/migrations/20261128203626_initial_paid_checkout_activation.sql");
+  assert.match(migration, /trial_ends_at=null/);
+  assert.match(migration, /where id=subscription\.id/);
   assert.match(code, /sync_flux_credit_wallet_from_subscription/);
 });
 

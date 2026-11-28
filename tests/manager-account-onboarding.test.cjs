@@ -16,7 +16,7 @@ function fixture(options={}){
   setManagerSession:async x=>calls.manager.push(x),
   setPendingClientSetupSession:async x=>calls.pending.push(x),
   setClientSession:async x=>calls.tenant.push(x),
-  getPrimaryMembership:async()=>options.membership||null,
+  getPrimaryMembership:async()=>options.membership||(options.newTrial&&calls.provision.length?{organizationId:"synthetic-workspace",organizationSlug:"synthetic",membershipId:"synthetic-membership",role:"owner"}:null),
   getMembershipForOrganization:async()=>options.membership||null,
   clearClientSession:async()=>calls.cleared.push('tenant'),
   clearManagerSession:async()=>calls.cleared.push('manager'),
@@ -27,13 +27,13 @@ function fixture(options={}){
   setClientOAuthContext:async x=>calls.provider.push(x),
   getClientSession:async()=>calls.tenant.at(-1)||null,
  };
- const mocks={...next,'@/lib/client-auth':auth,
+ const mocks={...next,'@/lib/organization-industries':load('lib/organization-industries.ts'),'@/lib/client-auth':auth,
   '@/lib/auth-navigation':load('lib/auth-navigation.ts',{},'',{URL}),
   '@/lib/platform-admin-access':{establishAccountSession:async()=>calls.provider.push('session'),isVerifiedPlatformAdmin:async()=>false},
   '@/lib/admin-auth':{clearAdminSession:async()=>calls.cleared.push('admin')},
   '@/lib/supabase/server':{createClient:async()=>({auth:{getUser:async()=>({data:{user:identity},error:options.authError||null}),exchangeCodeForSession:async()=>({data:{user:identity},error:null}),signInWithOAuth:async input=>{calls.provider.push(input);return {data:{url:'https://provider.example.test/synthetic'},error:null};}}}),signOutAccount:async()=>calls.cleared.push('provider')},
   '@/lib/organization-membership':{acceptOrganizationInvitation:async()=>({organization_id:'invited-org'})},
-  '@/lib/client-onboarding':{provisionClientOrganization:async x=>calls.provision.push(x),provisionClientWorkspace:async x=>calls.provision.push(x)},
+  '@/lib/client-onboarding':{activateClientBasicTrial:async()=>({started:false,reason:"existing_subscription"}),provisionClientOrganization:async x=>calls.provision.push(x),provisionClientWorkspace:async x=>{calls.provision.push(x);return {trial:{started:true,credit_limit:250,trial_ends_at:"2026-12-12"}};}},
   '@/lib/resend-events':{sendFluxknightLifecycleEvent:async x=>calls.mail.push(x),fluxknightPortalUrl:()=>'/portal'},
  };
  return {calls,route:name=>load('app/'+name+'/route.ts',mocks,'',{URL}),auth};
@@ -135,4 +135,36 @@ test('workspace entry requires active membership and active organization, and ig
 });
 test('manager hub lists only the authenticated manager\'s requests and active memberships',async()=>{
  const f=accessFixture({approved:true});const r=await f.route.GET();assert.equal(r.body.organizations[0].organizationId,'org');assert.ok(f.calls.every(x=>x.url.includes('requester_user_id=eq.'+user.id)));
+});
+
+test('free-trial signup bypasses role choice while keeping verification mandatory',async()=>{
+ for(const confirmation of [true,false]){
+  const f=fixture({confirmation});const r=await f.route('api/client-auth/signup').POST(request({...signup,trial_plan:'basic'}));
+  assert.equal(f.calls.provision.length,0);assert.equal(f.calls.pending[0].trialPlan,'basic');
+  if(confirmation)assert.equal(r.body.requires_email_confirmation,true);else assert.equal(r.body.redirect_to,'/account/setup');
+ }
+});
+test('trial intent survives expired setup cookies through the verified account metadata',async()=>{
+ const f=fixture({user:{...user,user_metadata:{trial_plan:'basic'}}});
+ const r=await f.route('api/client-auth/login').POST(request({email:user.email,password:'synthetic'}));
+ assert.equal(r.body.redirect_to,'/account/setup');assert.equal(f.calls.pending[0].trialPlan,'basic');
+});
+test('every supported industry provisions through the shared atomic trial routine',async()=>{
+ for(const industry of load('lib/organization-industries.ts').organizationIndustries){
+  const f=fixture({newTrial:true,pending:{userId:user.id,email:user.email,trialPlan:'basic'}});
+  const r=await f.route('api/client-auth/setup-workspace').POST(request({company_name:'Synthetic Business',industry_slug:industry.slug}));
+  assert.equal(r.status,200,industry.slug);assert.equal(f.calls.provision[0].startTrial,true);assert.equal(r.body.trial.credit_limit,250);
+  assert.equal(f.calls.tenant[0].userId,user.id);
+ }
+});
+test('email verification callback recovers its signed pending trial context',async()=>{
+ const f=fixture({pending:{userId:user.id,email:user.email,trialPlan:'basic',nextPath:'/account/choose-mode'}});
+ const r=await f.route('auth/callback').GET({url:'https://fluxknight.local/auth/callback?code=synthetic'});
+ assert.equal(new URL(r.location).pathname,'/account/setup');assert.equal(f.calls.pending[0].trialPlan,'basic');
+});
+test('a paid owner is preserved when an interrupted trial setup is retried',async()=>{
+ const membership={organizationId:'paid-org',organizationSlug:'paid',membershipId:'owner-member',role:'owner'};
+ const f=fixture({mode:'organization',membership,pending:{userId:user.id,email:user.email,trialPlan:'basic'}});
+ const r=await f.route('api/client-auth/setup-workspace').POST(request({company_name:'Existing Business',industry_slug:'hotels'}));
+ assert.equal(r.status,200);assert.equal(r.body.trial.reason,'existing_subscription');assert.equal(f.calls.provision.length,0);assert.equal(f.calls.tenant[0].organizationId,'paid-org');
 });

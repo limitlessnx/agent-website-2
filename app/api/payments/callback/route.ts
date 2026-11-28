@@ -38,7 +38,8 @@ export async function GET(request: Request) {
   const txRef = url.searchParams.get("tx_ref") || "";
   const transactionId = url.searchParams.get("transaction_id") || "";
   const providerStatus = url.searchParams.get("status") || "";
-  const destination = new URL("/pricing", url.origin);
+  const clientSession = await getClientSession();
+  const destination = new URL(clientSession ? "/portal/billing" : "/pricing", url.origin);
 
   if (!txRef || !transactionId || providerStatus === "cancelled") {
     destination.searchParams.set("payment", providerStatus === "cancelled" ? "cancelled" : "invalid");
@@ -65,7 +66,6 @@ export async function GET(request: Request) {
     );
 
     if (valid) {
-      const clientSession = await getClientSession();
       const sameCustomer = clientSession && clientSession.email.toLowerCase() === session.customer_email.toLowerCase();
 
       if (clientSession && !sameCustomer) {
@@ -117,7 +117,7 @@ export async function GET(request: Request) {
       }
 
       if (clientSession) {
-        const destinationPath = session.organization_id ? "/portal" : "/onboarding";
+        const destinationPath = session.organization_id ? "/portal/billing" : "/onboarding";
         const next = new URL(destinationPath, url.origin);
         next.searchParams.set("payment", "success");
         next.searchParams.set("tx_ref", txRef);

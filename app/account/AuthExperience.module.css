@@ -417,3 +417,18 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Shared authentication controls retain readable mobile text and touch targets. */
+.card :global(.admin-login-card input),
+.card :global(.admin-login-card select),
+.card :global(.admin-login-card textarea) {
+  font-size: 16px !important;
+  border-color: rgba(196, 181, 253, .4) !important;
+}
+.card :global(.auth-password-toggle) {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+.page {
+  padding-bottom: max(34px, env(safe-area-inset-bottom));
+}

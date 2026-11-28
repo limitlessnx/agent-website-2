@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -77,11 +78,15 @@ test('cancellations use the fenced atomic cancellation RPC',async()=>{
   assert.equal(cancel.claim_token,calls[0].body.claim_token);assert.equal(cancel.expected_provider_subscription_id,'provider-1');
 });
 
-test('initial month calculation clamps UTC dates and preserves time across DST',()=>{
-  const activation=load(path.resolve(__dirname,'../lib/payments/activate-paid-trial.ts'),{
-    '@/lib/supabase-server-rest':{},'@/lib/payments/catalog':{},'@/lib/payments/flutterwave':{},
-  },'\nexports.addOneMonth = addOneMonth;');
-  for(const [start,end] of [['2028-01-31T23:30:00Z','2028-02-29T23:30:00.000Z'],['2027-01-31T23:30:00Z','2027-02-28T23:30:00.000Z'],['2028-03-12T06:30:00Z','2028-04-12T06:30:00.000Z'],['2028-12-31T23:30:00Z','2029-01-31T23:30:00.000Z']])assert.equal(activation.addOneMonth(new Date(start)).toISOString(),end);
+test('verified first purchase binds its provider receipt to the atomic activation RPC',async()=>{
+ const calls=[];
+ const activation=load(path.resolve(__dirname,'../lib/payments/activate-paid-trial.ts'),{
+  '@/lib/supabase-server-rest':{supabaseRest:async(url,init)=>{if(!init)return [];calls.push({url,body:JSON.parse(init.body)});return {upgraded:true,alreadyApplied:false,subscriptionId:'new-sub'};}},
+  '@/lib/payments/catalog':{getPublicPlan:async()=>({id:'plan',custom:false,recurringFee:100,metadata:{plan_code:'basic',monthly_credits:2500,flutterwave_payment_plans:{ngn:123}}})},
+  '@/lib/payments/flutterwave':{flutterwaveRequest:async()=>({data:[{id:456,status:'active',plan:123,customer:{email:'client@example.com'}}]})},
+ });
+ const result=await activation.activatePaidTrialSubscription({id:'checkout',plan_slug:'basic',billing_region:'NG',organization_id:'org',tx_ref:'tx'},{id:789,tx_ref:'tx',status:'successful',amount:100,currency:'NGN',customer:{email:'client@example.com'}});
+ assert.equal(result.subscriptionId,'new-sub');assert.equal(calls.length,1);assert.equal(calls[0].url,'rpc/activate_initial_flutterwave_checkout');assert.equal(calls[0].body.expected_organization_id,'org');assert.equal(calls[0].body.verified_payment.provider_subscription_id,'456');assert.equal(calls[0].body.verified_payment.provider_transaction_id,'789');
 });
 
 test('activation retries repair wallet synchronization without reapplying the paid period',async()=>{

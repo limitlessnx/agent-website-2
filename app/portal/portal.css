@@ -283,3 +283,12 @@
     margin: 0 16px max(16px, env(safe-area-inset-bottom)) auto;
   }
 }
+
+.portal-getting-started { margin: 16px; padding: 16px 20px; border: 1px solid #584369; border-radius: 14px; background: #171020; }
+.portal-getting-started > summary { min-height: 44px; cursor: pointer; font-weight: 650; }
+.portal-getting-started > summary > span { display: block; color: #c0b4cf; font-size: 13px; font-weight: 400; margin-top: 4px; }
+.portal-getting-started > p { color: #c0b4cf; line-height: 1.6; }
+.portal-getting-started > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 8px; }
+.portal-getting-started a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 12px; border: 1px solid #584369; border-radius: 10px; }
+.portal-getting-started small { color: #c4b5fd; white-space: nowrap; }
+@media(max-width:480px) { .portal-getting-started { margin: 12px; padding: 14px; } }

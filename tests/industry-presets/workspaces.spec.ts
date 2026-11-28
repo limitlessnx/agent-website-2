@@ -9,7 +9,7 @@ async function session(page:Page,index=0,mode="owner"){
  const payload=Buffer.from(JSON.stringify({userId:`qa-${mode}`,email:"owner@example.test",organizationId:orgId,organizationSlug:`qa-${industries[index]}`,membershipId:"qa-membership",role:"owner",issuedAt:Date.parse("2026-11-17T08:00:00Z")})).toString("base64url");
  await page.context().addCookies([{name:"fluxknight_client_session",value:`${payload}.${createHmac("sha256","synthetic-local-test-secret").update(payload).digest("base64url")}`,domain:"127.0.0.1",path:"/"}]);
  const writes:string[]=[];
- await page.context().route("**/*",route=>{const request=route.request(),url=new URL(request.url());if(url.origin!=="http://127.0.0.1:4800")return route.abort();if(!["GET","HEAD"].includes(request.method())){writes.push(url.pathname);return route.abort();}return route.continue();});
+ await page.context().route("**/*",route=>{const request=route.request(),url=new URL(request.url());if(url.origin!=="http://127.0.0.1:4800")return route.abort();if(request.method()==="POST"&&url.pathname==="/api/client-onboarding/events"){expect(Object.keys(request.postDataJSON())).toEqual(["stage"]);expect(["dashboard_accessed","business_setup_completed"]).toContain(request.postDataJSON().stage);return route.fulfill({json:{ok:true}});}if(!["GET","HEAD"].includes(request.method())){writes.push(url.pathname);return route.abort();}return route.continue();});
  return writes;
 }
 async function fits(page:Page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();}

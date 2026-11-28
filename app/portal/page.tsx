@@ -207,7 +207,7 @@ export default async function ClientPortalPage({ searchParams }: { searchParams?
             <p>Explore your dashboard and complete your business setup without paying or starting a trial. Choose a paid plan or activate the Basic free trial when you want customer-facing AI turned on.</p>
           </div>
           {capabilities?.isOwner && !session.isAdminPreview ? <div className="portal-actions">
-            <Link className="portal-button secondary" href="/pricing">Choose a plan</Link>
+            <Link className="portal-button secondary" href="/portal/billing#plans">Choose a plan</Link>
             <TrialActivationButton />
           </div> : <p>Ask your organization owner to review activation and plan access.</p>}
         </section>
@@ -225,7 +225,7 @@ export default async function ClientPortalPage({ searchParams }: { searchParams?
             <strong>{wallet ? wallet.balance.toLocaleString("en-NG") : "Unavailable"} / {wallet ? (wallet.trialCreditLimit || wallet.monthlyCredits).toLocaleString("en-NG") : "Unavailable"}</strong>
             <small>Trial ends when time expires or credits reach zero.</small>
           </div>
-          <Link className="portal-button" href="/pricing">Upgrade plan</Link>
+          <Link className="portal-button" href="/portal/billing#plans">Upgrade plan</Link>
         </section>
       ) : null}
 

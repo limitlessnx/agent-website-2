@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
         invitationToken,
         nextPath: matchingPending?.nextPath || "/portal",
         txRef: txRef || undefined,
-        trialPlan: matchingPending?.trialPlan || "",
+        trialPlan: matchingPending?.trialPlan || (metadata.trial_plan === "basic" ? "basic" : ""),
         issuedAt: Date.now(),
       });
       return NextResponse.json({
@@ -114,13 +114,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (!membership) {
-      const needsOwnerSetup = accountMode === "organization" || Boolean(companyName);
+      const needsOwnerSetup = accountMode === "organization" || Boolean(companyName) || (matchingPending?.trialPlan === "basic" || metadata.trial_plan === "basic");
       await setPendingClientSetupSession({
         userId: auth.user.id,
         email: auth.user.email || email,
         nextPath: needsOwnerSetup ? "/onboarding" : "/account/choose-mode",
         txRef: txRef || undefined,
-        trialPlan: matchingPending?.trialPlan || "",
+        trialPlan: matchingPending?.trialPlan || (metadata.trial_plan === "basic" ? "basic" : ""),
         issuedAt: Date.now(),
       });
       return NextResponse.json({
