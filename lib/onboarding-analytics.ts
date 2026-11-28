@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { supabaseRest } from "@/lib/supabase-server-rest";
 
-export type OnboardingMilestone = "registration_started" | "account_created" | "email_verified" | "dashboard_accessed" | "business_setup_started" | "business_setup_completed";
+export type OnboardingMilestone = "registration_started" | "account_created" | "email_verified" | "dashboard_accessed" | "business_setup_started" | "business_setup_completed" | "maia_tested";
 
 /** First occurrence only. No names, addresses, form contents or provider credentials. */
 export async function recordOnboardingMilestone(stage: OnboardingMilestone, userId: string, organizationId?: string) {

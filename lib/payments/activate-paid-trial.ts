@@ -29,18 +29,8 @@ type CurrentSubscription = {
   metadata: Record<string, unknown> | null;
 };
 
-function addOneMonth(from: Date) {
-  const next = new Date(from);
-  const day = next.getUTCDate();
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-  next.setUTCDate(Math.min(day, lastDay));
-  return next;
-}
-
 /**
- * Converts an existing Basic free-trial subscription into its paid monthly plan.
+ * Activates an initial paid plan for a free workspace or converts its Basic trial.
  * The existing organization and all tenant data remain untouched.
  * Safe to retry: a checkout reference is stored on the subscription as the idempotency key.
  */
@@ -64,16 +54,15 @@ export async function activatePaidTrialSubscription(
     `organization_subscriptions?select=id,plan_id,status,trial_ends_at,metadata&organization_id=eq.${encodeURIComponent(session.organization_id)}&status=in.(trialing,active,pending)&order=updated_at.desc&limit=1`,
   );
   const current = rows[0];
-  if (!current) throw new Error("The existing organization has no current trial subscription to upgrade.");
 
-  const metadata = current.metadata || {};
-  if (metadata.paid_checkout_session_id === session.id) {
+  const metadata = current?.metadata || {};
+  if (current && metadata.paid_checkout_session_id === session.id) {
     await supabaseRest("rpc/sync_flux_credit_wallet_from_subscription", {
       method: "POST", body: JSON.stringify({ target_subscription_id: current.id }),
     });
     return { upgraded: true, alreadyApplied: true, subscriptionId: current.id };
   }
-  if (current.status !== "trialing" || metadata.trial_type !== "basic_free_trial") {
+  if (current && current.status !== "pending" && (current.status !== "trialing" || metadata.trial_type !== "basic_free_trial")) {
     throw new Error("The existing subscription is not an eligible Basic free trial. No organization changes were made.");
   }
 
@@ -91,6 +80,7 @@ export async function activatePaidTrialSubscription(
     data?: Array<{
       id: number | string;
       amount?: number;
+      status?: string;
       customer?: { customer_email?: string; email?: string };
       plan?: number | string | { id?: number | string };
     }>;
@@ -98,10 +88,11 @@ export async function activatePaidTrialSubscription(
     `/subscriptions?transaction_id=${encodeURIComponent(String(payment.id || ""))}&plan=${encodeURIComponent(paymentPlanId)}`,
   );
   const paymentEmail = String(payment.customer?.email || "").trim().toLowerCase();
+  if (!paymentEmail || !payment.id) throw new Error("Verified payment identity is incomplete.");
   const matchingProviderSubscriptions = (providerSubscriptions.data || []).filter((item) => {
     const providerEmail = String(item.customer?.customer_email || item.customer?.email || "").trim().toLowerCase();
     const providerPlanId = typeof item.plan === "object" ? String(item.plan?.id || "") : String(item.plan || "");
-    return providerEmail === paymentEmail && providerPlanId === paymentPlanId;
+    return providerEmail === paymentEmail && providerPlanId === paymentPlanId && item.status === "active";
   });
   if (matchingProviderSubscriptions.length !== 1) {
     throw new Error("Flutterwave did not return exactly one subscription for the verified initial payment and plan. The tenant trial was not converted.");
@@ -109,61 +100,19 @@ export async function activatePaidTrialSubscription(
   const providerSubscriptionId = String(matchingProviderSubscriptions[0].id);
   if (!providerSubscriptionId) throw new Error("Flutterwave returned a subscription without an ID.");
 
-  const now = new Date();
-  const periodEnd = addOneMonth(now);
-  const updated = await supabaseRest<CurrentSubscription[]>(
-    `organization_subscriptions?id=eq.${encodeURIComponent(current.id)}&status=eq.trialing`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        plan_id: plan.id,
-        provider: "flutterwave",
-        provider_customer_id: payment.customer?.id ? String(payment.customer.id) : null,
+  return supabaseRest<{ upgraded: boolean; alreadyApplied: boolean; subscriptionId: string }>(
+    "rpc/activate_initial_flutterwave_checkout",
+    { method: "POST", body: JSON.stringify({
+      target_checkout_session_id: session.id, expected_organization_id: session.organization_id,
+      verified_payment: {
+        status: payment.status, tx_ref: payment.tx_ref, currency: payment.currency, amount: payment.amount,
+        customer_email: paymentEmail, plan_id: plan.id, plan_code: plan.metadata.plan_code,
+        monthly_credits: plan.metadata.monthly_credits, payment_plan_id: paymentPlanId,
         provider_subscription_id: providerSubscriptionId,
-        status: "active",
-        current_period_start: now.toISOString(),
-        current_period_end: periodEnd.toISOString(),
-        trial_ends_at: null,
-        grace_period_end: null,
-        metadata: {
-          ...metadata,
-          plan_code: plan.metadata.plan_code,
-          monthly_credits: plan.metadata.monthly_credits,
-          free_trial: false,
-          trial_converted: true,
-          paid_checkout_session_id: session.id,
-          paid_tx_ref: session.tx_ref,
-          provider_transaction_id: payment.id ? String(payment.id) : null,
-          provider_reference: payment.flw_ref || null,
-          provider_customer_email: payment.customer?.email || null,
-          flutterwave_payment_plan_id: paymentPlanId,
-          flutterwave_provider_subscription_id: providerSubscriptionId,
-          billing_interval: "monthly",
-          billing_currency: payment.currency,
-          paid_at: now.toISOString(),
-        },
-        updated_at: now.toISOString(),
-      }),
-    },
+        provider_customer_id: payment.customer?.id ? String(payment.customer.id) : null,
+        provider_transaction_id: payment.id ? String(payment.id) : null,
+        provider_reference: payment.flw_ref || null,
+      },
+    }) },
   );
-
-  if (!updated.length) {
-    const latest = await supabaseRest<CurrentSubscription[]>(
-      `organization_subscriptions?select=id,status,metadata&organization_id=eq.${encodeURIComponent(session.organization_id)}&limit=1`,
-    );
-    if (latest[0]?.metadata?.paid_checkout_session_id === session.id) {
-      await supabaseRest("rpc/sync_flux_credit_wallet_from_subscription", {
-        method: "POST", body: JSON.stringify({ target_subscription_id: latest[0].id }),
-      });
-      return { upgraded: true, alreadyApplied: true, subscriptionId: latest[0].id };
-    }
-    throw new Error("Trial subscription changed during payment activation. Retry the verified payment event.");
-  }
-
-  await supabaseRest("rpc/sync_flux_credit_wallet_from_subscription", {
-    method: "POST",
-    body: JSON.stringify({ target_subscription_id: current.id }),
-  });
-
-  return { upgraded: true, alreadyApplied: false, subscriptionId: current.id };
 }

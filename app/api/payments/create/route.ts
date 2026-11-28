@@ -41,9 +41,9 @@ export async function POST(request: Request) {
     }
     if (clientSession) {
       const current = await supabaseRest<Array<{ status: string; provider_subscription_id: string | null }>>(
-        `organization_subscriptions?select=status,provider_subscription_id&organization_id=eq.${encodeURIComponent(clientSession.organizationId)}&status=in.(active,past_due,grace_period)&limit=1`,
+        `organization_subscriptions?select=status,provider_subscription_id&organization_id=eq.${encodeURIComponent(clientSession.organizationId)}&status=in.(active,past_due,grace_period,suspended,pending)&limit=10`,
       );
-      if (current.length) return NextResponse.json({ error: "Your organization already has a paid subscription. Contact billing to change its recurring plan safely." }, { status: 409 });
+      if (current.some(subscription => subscription.status !== "pending" || subscription.provider_subscription_id)) return NextResponse.json({ error: "Your organization already has a paid subscription. Contact billing to change its recurring plan safely." }, { status: 409 });
     }
     const customerName = typeof body?.customer?.name === "string" && body.customer.name.trim()
       ? body.customer.name.trim()

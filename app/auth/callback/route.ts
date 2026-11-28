@@ -58,6 +58,10 @@ export async function GET(request:NextRequest){
     return NextResponse.redirect(new URL("/account/login?error=google_email",origin));
   }
 
+  if(data.user.email_confirmed_at && /^[a-f\d-]{36}$/i.test(data.user.id)){
+    const {recordOnboardingMilestone}=await import("@/lib/onboarding-analytics");
+    await recordOnboardingMilestone("email_verified",data.user.id);
+  }
   if(!context){
     const pending=await getPendingClientSetupSession();
     if(pending?.userId===data.user.id)context={...pending,nextPath:pending.nextPath||"/portal"};

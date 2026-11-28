@@ -1,4 +1,5 @@
 "use client";
+import MaiaOnboardingPreview from "@/components/portal/MaiaOnboardingPreview";
 import styles from "./SetupProgress.module.css";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -53,10 +54,10 @@ export default function SetupProgress({profile}:{profile:ClientOnboardingProfile
   const dirty=Object.keys(sectionPatch(step,draft,baseline)).length>0;
   useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};const link=(event:MouseEvent)=>{const target=event.target;if(target instanceof Element&&target.closest("a[href]")&&!window.confirm("Leave setup without saving your changes?")){event.preventDefault();event.stopPropagation();}};window.addEventListener("beforeunload",warn);document.addEventListener("click",link,true);return()=>{window.removeEventListener("beforeunload",warn);document.removeEventListener("click",link,true);};},[dirty]);
   function navigate(target:number){if(dirty&&!window.confirm("Discard unsaved changes to this section?"))return;setDraft(baseline);setStep(target);setError("");setSaved("");}
-  async function save(mode:"next"|"exit"|"skip"|"submit"){
+  async function save(mode:"next"|"exit"|"skip"|"submit"|"stay"){
     if(mode==="skip"&&dirty&&!window.confirm("Skip this section and discard its unsaved changes?"))return;
     setBusy(true);setError("");setSaved("");
-    const next = mode === "exit" ? step : sectionOrder[Math.min(sectionOrder.indexOf(step) + 1, 4)];
+    const next = (mode === "exit" || mode === "stay") ? step : sectionOrder[Math.min(sectionOrder.indexOf(step) + 1, 4)];
     try{
       const payload=mode==="skip"?{}:sectionPatch(step,draft,baseline);
       const response=await fetch("/api/client-onboarding",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,current_step:next+1})});
@@ -69,6 +70,7 @@ export default function SetupProgress({profile}:{profile:ClientOnboardingProfile
         if(!response.ok)throw new Error(result.error||"Could not submit setup.");
         router.push(result.next==="/portal/hotel/setup"?result.next:"/portal");router.refresh();return;
       }
+      if(mode==="stay"){setSaved("Progress saved.");return;}
       if(mode==="exit"||step===4){router.push("/portal");router.refresh();}else{setStep(next);setSaved("Progress saved.");}
     }catch(e){setError(e instanceof Error?e.message:"Could not save setup.");}finally{setBusy(false);}
   }
@@ -134,7 +136,9 @@ export default function SetupProgress({profile}:{profile:ClientOnboardingProfile
             <div className={styles.choices}>{goals.map(([value, label]) =>
               <label key={value}><input type="checkbox" checked={draft.business_goals.includes(value)}
                 onChange={() => toggle("business_goals", value)} />{label}</label>)}</div>
-            <Link className="portal-button secondary" href="/portal/agents">Review and test Maia</Link>
+            <button type="button" className="portal-button secondary" onClick={() => save("stay")} disabled={busy || !dirty}>Save Maia details</button>
+            <MaiaOnboardingPreview saved={!dirty && !busy}/>
+            <Link className="portal-button secondary" href="/portal/agents">Review connected systems</Link>
           </>}
           {step === 2 && <>
             <p>{beauty ? "Add your treatments, prices, appointment preferences and opening hours so customers receive useful answers." :

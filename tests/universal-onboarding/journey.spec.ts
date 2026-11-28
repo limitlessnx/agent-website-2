@@ -62,3 +62,25 @@ test("failed workspace requests preserve details and can be retried", async ({ p
   await expect(page.getByLabel("Organization name")).toHaveValue("Synthetic Business");
   await page.getByRole("button", { name: "Create workspace" }).click(); await expect(page.getByRole("heading", { name: "Your workspace is ready" })).toBeVisible(); expect(attempt).toBe(2);
 });
+
+
+test("saved setup supports a private Maia preview without connecting channels", async ({ page, context }, info) => {
+  const payload = Buffer.from(JSON.stringify({ userId: "qa-progress-edit-chromium-360", email: "owner@example.test", organizationId: "10000000-0000-4000-8000-000000000011", organizationSlug: "qa-general", membershipId: "qa-membership", role: "owner", issuedAt: Date.parse("2026-11-17T08:00:00Z") })).toString("base64url");
+  await context.addCookies([{ name: "fluxknight_client_session", value: payload + "." + createHmac("sha256", "synthetic-local-test-secret").update(payload).digest("base64url"), domain: "127.0.0.1", path: "/" }]);
+  const calls: string[] = [];
+  await page.route("**/api/portal/onboarding-preview", async route => { calls.push(route.request().postDataJSON().request_id); await route.fulfill({ json: { mode: "private_business_preview", reply: "Synthetic Maia preview reply from saved business details." } }); });
+  await page.goto("/portal/setup"); await expect(page.getByRole("heading", { name: "Workspace setup", exact: true })).toBeVisible();
+  await expect(page.locator("fieldset").first()).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("setup-initial.png"), fullPage: true, animations: "disabled", style: "nextjs-portal{display:none!important}" });
+  await page.locator("summary").filter({ hasText: /^Setup checklist/ }).click(); await page.getByRole("button", { name: /Maia configuration/ }).click();
+  await page.getByLabel("What should Maia help your customers with?", { exact: true }).fill("Answer synthetic service questions for " + info.project.name);
+  await expect(page.getByRole("button", { name: "Test Maia", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Save Maia details", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Test Maia", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Test Maia", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Maia private preview" })).toContainText("Synthetic Maia preview reply");
+  expect(calls).toHaveLength(1); await expect(page.getByText(/cannot contact customers, make bookings or change records/)).toBeVisible();
+  await page.getByRole("button", { name: "Test Maia", exact: true }).click(); await expect.poll(() => calls.length).toBe(2); expect(calls[1]).toBe(calls[0]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.screenshot({ path: info.outputPath("maia-private-preview.png"), fullPage: true, animations: "disabled", style: "nextjs-portal{display:none!important}" });
+});

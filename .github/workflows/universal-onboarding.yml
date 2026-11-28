@@ -2,7 +2,7 @@ name: Universal onboarding and billing
 on:
   pull_request:
     branches: [main]
-    paths: ['app/account/**', 'app/auth/**', 'app/api/client-auth/**', 'app/api/client-onboarding/**', 'app/api/payments/**', 'app/checkout/**', 'app/portal/**', 'lib/client-auth.ts', 'lib/client-onboarding.ts', 'lib/onboarding-*.ts', 'lib/organization-industries.ts', 'lib/payments/**', 'supabase/migrations/**', 'tests/*onboarding*', 'tests/atomic-owner*', 'tests/flutterwave*', 'tests/universal-onboarding/**', 'playwright.onboarding.config.ts', '.github/workflows/universal-onboarding.yml']
+    paths: ['app/account/**', 'app/auth/**', 'app/api/client-auth/**', 'app/api/client-onboarding/**', 'app/api/payments/**', 'app/checkout/**', 'app/portal/**', 'lib/client-auth.ts', 'lib/client-onboarding.ts', 'lib/onboarding-*.ts', 'lib/organization-industries.ts', 'lib/payments/**', 'supabase/migrations/**', 'tests/*onboarding*', 'tests/atomic-owner*', 'tests/initial-paid*', 'tests/password-recovery*', 'tests/checkout-initialization*', 'tests/maia-onboarding-preview*', 'app/api/portal/onboarding-preview/**', 'components/portal/MaiaOnboardingPreview.tsx', 'lib/ai/maia-runtime.ts', 'tests/flutterwave*', 'tests/universal-onboarding/**', 'playwright.onboarding.config.ts', '.github/workflows/universal-onboarding.yml']
   workflow_dispatch:
 jobs:
   onboarding-runtime:
@@ -15,7 +15,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run test:manager-onboarding && npm run test:billing && npm run test:industry-presets
-      - run: node --test tests/atomic-owner-trial.test.cjs tests/flutterwave-plan-provisioning.test.cjs tests/checkout-initialization.test.cjs tests/password-recovery.test.cjs tests/client-dashboard-first-onboarding.test.mjs tests/supabase-migration-ledger.test.mjs
+      - run: node --test tests/atomic-owner-trial.test.cjs tests/flutterwave-plan-provisioning.test.cjs tests/checkout-initialization.test.cjs tests/password-recovery.test.cjs tests/initial-paid-checkout.test.cjs tests/maia-onboarding-preview.test.cjs tests/client-dashboard-first-onboarding.test.mjs tests/supabase-migration-ledger.test.mjs
       - name: Changed module lint
         run: npx eslint app/account/setup/SetupForm.tsx app/portal/setup/SetupProgress.tsx app/portal/billing/page.tsx lib/onboarding-*.ts lib/admin-onboarding-summary.ts lib/payments/flutterwave-plans.ts app/api/client-onboarding/events/route.ts components/portal/GettingStartedChecklist.tsx components/portal/OnboardingMilestone.tsx tests/atomic-owner-trial* tests/flutterwave-plan-provisioning.test.cjs
   onboarding-browser:
@@ -50,3 +50,7 @@ jobs:
         env: {PGPASSWORD: postgres}
       - run: node tests/atomic-owner-trial-concurrency.mjs
         env: {ONBOARDING_TEST_DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/onboarding_test'}
+      - run: createdb -h 127.0.0.1 -U postgres paid_checkout_test
+        env: {PGPASSWORD: postgres}
+      - run: node tests/initial-paid-checkout-concurrency.mjs
+        env: {PAID_CHECKOUT_TEST_DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/paid_checkout_test'}
