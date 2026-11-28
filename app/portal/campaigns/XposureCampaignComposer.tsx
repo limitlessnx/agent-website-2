@@ -144,7 +144,7 @@ export default function XposureCampaignComposer({ customers, canManageContacts }
     }
   }
 
-  return <div className={styles.workspace}>
+  return <div className={styles.workspace} data-campaign-editor>
     <div className={styles.promotionColumns}>
       <section className={`${styles.card} ${styles.promotionMessage}`} aria-labelledby="campaign-message-heading">
         <div className={styles.heading}><div><h2 id="campaign-message-heading">Campaign message</h2><p>Choose the approved marketing template for your campaign. Maia formats your message for the selected template.</p></div></div>

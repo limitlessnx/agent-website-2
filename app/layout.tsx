@@ -30,6 +30,7 @@ import "./astral-hero-colors.css";
 import "./hero-dashboard-mobile.css";
 import "./homepage-final-qa.css";
 import "./homepage-density-tuning.css";
+import "./campaign-mobile-keyboard.css";
 import SiteShell from "@/components/SiteShell";
 import GlobalLoadingProvider from "@/components/GlobalLoadingProvider";
 
