@@ -7,7 +7,7 @@ export async function readBrevoBatchEvents(batchId: string, sender: string, dead
   if(!key) throw new Error("Brevo not configured");
   const tag="gencouv-"+batchId;
   const url=new URL("https://api.brevo.com/v3/smtp/statistics/events");
-  url.searchParams.set("tags",JSON.stringify([tag]));
+  url.searchParams.set("tags", tag);
   url.searchParams.set("days","90");
   const pageSize = 250;
   url.searchParams.set("limit", String(pageSize));
@@ -23,7 +23,7 @@ export async function readBrevoBatchEvents(batchId: string, sender: string, dead
       throw new Error("Brevo event lookup HTTP " + response.status + ": " + detail);
     }
     const data = await response.json();
-    if (!Array.isArray(data.events) || data.events.length > pageSize) throw new Error("Invalid Brevo event report");
+    if (!Array.isArray(data.events) || data.events.length > pageSize) throw new Error("Invalid Brevo event report fields: " + Object.keys(data).join(","));
     rows.push(...data.events);
     if (data.events.length < pageSize) break;
     if (page === 11) throw new Error("Incomplete Brevo event report");
