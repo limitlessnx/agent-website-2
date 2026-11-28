@@ -37,7 +37,7 @@ async function visualCheck(
   fullPage = false,
 ) {
   if (process.env.FLUX_VISUAL_COMPARE !== "1") return;
-  const onboardingAdmin = testInfo.title === "admin /dashboard/clients";
+  const onboardingAdmin = testInfo.title === "admin /dashboard/clients" && !state;
   const currentDemo = (testInfo.title.startsWith("shared component") && !["dialog", "drawer"].includes(state)) || testInfo.title === "tenant general" || testInfo.title.startsWith("admin ");
   const ubuntuTenant = process.env.FLUX_VISUAL_PLATFORM === "ubuntu-26.04" && testInfo.title.startsWith("tenant ");
   const name = `${testInfo.title.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}-${testInfo.project.name}${state ? `-${state}` : ""}.png`;
