@@ -6,10 +6,13 @@ export const WIDTH = 1080;
 export const HEIGHT = 1350;
 export const FLUX_SOCIAL_CAROUSEL_TEMPLATE = "fluxknight-social-carousel-v1";
 
+export type CarouselVisualLayout = "blocks" | "flow" | "comparison" | "conversation" | "callout";
+export type CarouselVisualItem = { label: string; text: string };
 export type CarouselSlide = {
   type: "hook" | "problem" | "insight" | "example" | "solution" | "cta";
   headline: string;
   body: string;
+  visual?: { layout: CarouselVisualLayout; items: CarouselVisualItem[] };
 };
 
 type CarouselPlan = {
@@ -30,11 +33,12 @@ const CAROUSEL_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type", "headline", "body"],
+        required: ["type", "headline", "body", "visual"],
         properties: {
           type: { type: "string", enum: ["hook", "problem", "insight", "example", "solution", "cta"] },
           headline: { type: "string" },
           body: { type: "string" },
+          visual: { type:"object", additionalProperties:false, required:["layout","items"], properties:{layout:{type:"string",enum:["blocks","flow","comparison","conversation","callout"]},items:{type:"array",maxItems:3,items:{type:"object",additionalProperties:false,required:["label","text"],properties:{label:{type:"string"},text:{type:"string"}}}}} },
         },
       },
     },
@@ -102,7 +106,7 @@ export async function generateCarouselPlan(input: {
         },
         {
           role: "user",
-          content: [{ type: "input_text", text: `Build the carousel from this post:\n${JSON.stringify(input)}` }],
+          content: [{ type: "input_text", text: `Build the carousel from this post:\n${JSON.stringify(input)}\nFor each inner slide choose a meaningful visual layout: blocks for distinct points, flow for actual ordered steps, comparison for meaningful contrasting states, conversation for explicitly illustrative dialogue, callout for one insight. Use 1–3 items with short labels (max 24 characters) and text (max 76 characters). Keep headline under 100 characters, body under 150 characters and do not repeat body in the cards. The cover may have empty items; final CTA uses callout. Use only supported claims. Never fabricate statistics, property facts, results or product capabilities; fictional examples must be clearly illustrative. Do not turn unrelated points into a causal sequence. Prefer varied, purposeful layouts across the set.` }],
         },
       ],
       text: { format: { type: "json_schema", name: "flux_social_carousel", strict: true, schema: CAROUSEL_SCHEMA } },
@@ -146,6 +150,16 @@ export async function generateCarouselCover(input: Parameters<typeof carouselCov
   return "data:image/png;base64,"+encoded;
 }
 
+export function resolveCarouselVisual(slide: CarouselSlide): {layout:CarouselVisualLayout;items:CarouselVisualItem[]} {
+  const allowed:CarouselVisualLayout[]=["blocks","flow","comparison","conversation","callout"];
+  const proposed=slide.visual;
+  const items=Array.isArray(proposed?.items)?proposed.items.slice(0,3).filter(item=>typeof item?.text==="string"&&item.text.trim()&&item.text.length<=76&&typeof item.label==="string"&&item.label.length<=24).map(item=>({label:item.label.trim(),text:item.text.trim()})):[];
+  const layout=proposed&&allowed.includes(proposed.layout)?proposed.layout:"callout";
+  if(slide.type==="cta")return {layout:"callout",items:[{label:"NEXT STEP",text:slide.body||slide.headline}]};
+  if(items.length&&((layout==="flow"&&items.length>=2)||(layout==="comparison"&&items.length===2)||(layout==="conversation"&&items.length>=2)||layout==="blocks"||layout==="callout"))return {layout,items:layout==="callout"?items.slice(0,1):items};
+  return {layout:"callout",items:[]};
+}
+
 export async function renderSlide(input: {
   brandName: string;
   logoUrl: string | null;
@@ -181,6 +195,10 @@ export async function renderSlide(input: {
       </div>,{width:WIDTH,height:HEIGHT},
     );
   }
+  const visual=resolveCarouselVisual(input.slide);
+  const accent=input.identity?.accent||"#b99aff";
+  const surface=input.identity?.surface||"#21182e";
+  const textColor=input.identity?.text||"#ffffff";
   return new ImageResponse(
     <div style={{
       width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between",
@@ -199,14 +217,27 @@ export async function renderSlide(input: {
         <div style={{ display: "flex", fontSize: 20, color: input.identity?.muted || "#a1a1aa" }}>{String(input.index).padStart(2, "0")} / {String(input.total).padStart(2, "0")}</div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 28, position: "relative", maxWidth: 900 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 22, position: "relative", maxWidth: 936 }}>
         <div style={{ display: "flex", alignSelf: "flex-start", border: input.identity ? `1px solid ${input.identity.accent}` : "1px solid rgba(139,92,246,.42)", background: input.identity?.surface || "rgba(139,92,246,.08)", borderRadius: 999, padding: "10px 18px", color: input.identity?.accent || "#c4b5fd", fontSize: 21 }}>
           {clamp(input.index === 1 ? input.pillar : input.slide.type.toUpperCase(), 38)}
         </div>
-        <div style={{ fontSize: input.index === 1 ? 84 : 72, lineHeight: 1.02, fontWeight: 800, letterSpacing: "-0.04em" }}>
+        <div style={{ fontSize: input.slide.headline.length>75?56:66, lineHeight: 1.02, fontWeight: 800, letterSpacing: "-0.04em" }}>
           {clamp(input.slide.headline, input.index === 1 ? 120 : 100)}
         </div>
-        {input.slide.body ? <div style={{ fontSize: 34, lineHeight: 1.3, color: input.identity?.muted || "#d4d4d8", maxWidth: 870 }}>{clamp(input.slide.body, 270)}</div> : null}
+        {input.slide.body && input.slide.type!=="cta" ? <div style={{ fontSize: visual.items.length?30:38, lineHeight: 1.28, color: input.identity?.muted || "#d4d4d8", maxWidth: 870 }}>{clamp(input.slide.body, 270)}</div> : null}
+        {visual.items.length>0?<div style={{display:"flex",flexDirection:"column",gap:visual.layout==="flow"?8:16}}>
+          {visual.layout==="conversation"?<div style={{display:"flex",fontSize:22,color:accent,fontWeight:700}}>ILLUSTRATIVE CONVERSATION</div>:null}
+          {visual.items.map((item,i)=><div key={i} style={{display:"flex",flexDirection:"column",gap:8,alignItems:visual.layout==="conversation"&&i%2===1?"flex-end":"stretch"}}>
+            {visual.layout==="flow"&&i>0?<div style={{display:"flex",height:26,justifyContent:"center",color:accent,fontSize:29}}>↓</div>:null}
+            <div style={{display:"flex",flexDirection:"column",alignSelf:visual.layout==="conversation"?(i%2===1?"flex-end":"flex-start"):"stretch",width:visual.layout==="conversation"?790:936,background:surface,border:`1px solid ${accent}`,borderRadius:22,padding:visual.layout==="callout"?"28px 30px":"16px 24px",gap:7}}>
+              <div style={{display:"flex",alignItems:"center",gap:14,color:accent,fontSize:22,fontWeight:700}}>
+                {visual.layout==="flow"?<span style={{display:"flex",justifyContent:"center",alignItems:"center",width:40,height:40,borderRadius:20,border:`1px solid ${accent}`}}>{String(i+1).padStart(2,"0")}</span>:null}
+                {item.label|| (visual.layout==="blocks"?String(i+1).padStart(2,"0"):"")}
+              </div>
+              <div style={{display:"flex",color:textColor,fontSize:visual.layout==="callout"?38:32,lineHeight:1.2,fontWeight:visual.layout==="callout"?700:500}}>{clamp(item.text,visual.layout==="callout"?180:76)}</div>
+            </div>
+          </div>)}
+        </div>:<div style={{display:"flex",height:32,alignItems:"center",gap:9}}>{Array.from({length:input.total},(_,i)=><div key={i} style={{width:52,height:7,borderRadius:5,background:i+1===input.index?accent:surface}}/>)}</div>}
         <div style={{ width: 140, height: 7, borderRadius: 99, background: input.identity?.accent || "linear-gradient(90deg,#8b5cf6,#c084fc)" }} />
       </div>
 
