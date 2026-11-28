@@ -84,14 +84,14 @@ function normalizePromotionValues(keys: string[], raw: Record<string, unknown>):
   return { values };
 }
 
-export function validatePromotionWriterValues(template: PromotionTemplate, message: string, raw: unknown): PromotionFormatting {
+export function validatePromotionWriterValues(template: PromotionTemplate, message: string, raw: unknown, facts: Record<string,string> = {}): PromotionFormatting {
   const keys = template.variable_keys.filter(key => key !== "customer_name");
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length !== keys.length) {
     return { error: "The writer result is incomplete. Review the message again." };
   }
   const result = normalizePromotionValues(keys, raw as Record<string, unknown>);
   const source = normalizeTemplateParameter(message);
-  if (result.values && Object.values(result.values).some(value => !source.includes(value))) {
+  if (result.values && Object.entries(result.values).some(([key,value]) => Object.hasOwn(facts,key) ? value !== facts[key] : !source.includes(value))) {
     return { error: "The writer result contains text that is missing from the campaign message." };
   }
   return result;
@@ -140,7 +140,7 @@ export function formatPromotionMessage(template: PromotionTemplate, draft: unkno
   const contentKeys = editable.filter(key => !actionKeys.includes(key));
   // Never guess values for dates, prices or other structured placeholders.
   if (contentKeys.length > 1 || actionKeys.length > 1 || !contentKeys.length) {
-    return { error: "This promotion has multiple distinct fields. Ask an administrator to configure automatic field extraction for this approved template." };
+    return { error: "This promotion has multiple distinct fields. The message requires automatic field extraction for this approved template." };
   }
   const actionMatch = actionKeys.length
     ? text.match(/(?:^|[.!?]\s+|\n)(?:book|reserve|reply|call|message|contact|dm|visit|schedule|secure|send|reach out)\b[^\n.!?]*(?:[.!?]|$)/im)

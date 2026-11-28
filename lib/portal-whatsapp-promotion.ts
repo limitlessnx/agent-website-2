@@ -101,16 +101,23 @@ export async function runPortalPromotion(
     return !rows?.some(row => row.id === id) || rows.some(row => row.whatsapp_consent !== "opted_in");
   })) return error("A selected WhatsApp number has withdrawn, missing, or conflicting marketing permission. Refresh the audience and select again.", 409);
 
+  const facts: Record<string,string> = {};
+  if (template.variable_keys.includes("business_name")) {
+    const org=await admin.from("organizations").select("name").eq("id",organizationId).single();
+    if (org.error || !org.data?.name?.trim()) return error("Set the workspace business name before reviewing.",409);
+    facts.business_name=normalizeTemplateParameter(org.data.name,{maxLength:1024,fieldName:"business name"});
+  }
   let mapped = body.writerValues === undefined
     ? formatPromotionMessage(template, message)
-    : validatePromotionWriterValues(template, message, body.writerValues);
+    : validatePromotionWriterValues(template, message, body.writerValues, facts);
+  if (mapped.values && Object.entries(facts).some(([key,value]) => mapped.values?.[key] !== value)) return error("The template business name must match the active workspace.",409);
   let writerValues = body.writerValues === undefined ? undefined : mapped.values;
   if (!mapped.values && review && body.writerValues === undefined && body.useAiFormatting === true) {
     const contract = { name: template.name, language: template.language, body: template.body, keys: template.variable_keys };
-    const operationId = createHash("sha256").update(JSON.stringify({ userId, contract, message, version: 1 })).digest("hex");
+    const operationId = createHash("sha256").update(JSON.stringify({ userId, contract, message, facts, version: 2 })).digest("hex");
     try {
-      const suggestion = await createCampaignWriteup(organizationId, contract, { mode: "improve", brief: message, variables: {} }, {}, operationId, true);
-      mapped = validatePromotionWriterValues(template, message, suggestion.variables);
+      const suggestion = await createCampaignWriteup(organizationId, contract, { mode: "improve", brief: message, variables: {} }, facts, operationId, true);
+      mapped = validatePromotionWriterValues(template, message, suggestion.variables, facts);
       writerValues = mapped.values;
     } catch (reason) {
       return reason instanceof CampaignWriteupError

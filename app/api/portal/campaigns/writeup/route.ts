@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       if(!org.name?.trim())return json({error:"Set the workspace business name first."},409);
       facts.business_name=org.name;
     }
-    const draft=await createCampaignWriteup(session.organizationId,contract,input,facts,request.headers.get("x-flux-operation-id")||crypto.randomUUID());
+    const draft=await createCampaignWriteup(session.organizationId,contract,input,facts,request.headers.get("x-flux-operation-id")||crypto.randomUUID(),body.manualMapping===true);
     return json({...draft,...(warning?{warning}:{})});
   } catch(reason) {
     return json({error:reason instanceof CampaignTemplateError || reason instanceof CampaignWriteupError ? reason.message : "AI writing is unavailable. Check your plan and AI credits, or continue editing manually."},reason instanceof CampaignTemplateError || reason instanceof CampaignWriteupError ? reason.status : 503);

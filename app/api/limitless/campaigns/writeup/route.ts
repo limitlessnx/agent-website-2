@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       facts.property_price = String(property.data.price || "");
     }
     if (body.campaignType === "estate_brief_update" && (!facts.property_name || !facts.property_location || !facts.property_price)) return json({ error: "Choose a property with a name, location and price first." }, 409);
-    const draft = await createCampaignWriteup(scope.organizationId, contract, input, facts, request.headers.get("x-flux-operation-id") || crypto.randomUUID());
+    const draft = await createCampaignWriteup(scope.organizationId, contract, input, facts, request.headers.get("x-flux-operation-id") || crypto.randomUUID(), body.manualMapping === true);
     return json({ ...draft, ...(draftOnly ? { warning: "Draft uses the saved relationship template. Live Meta approval could not be checked; sending still requires verification." } : {}) });
   } catch (error) {
     if (error instanceof CampaignWriteupError || error instanceof CampaignTemplateError) return json({ error: error.message }, error.status);

@@ -109,7 +109,7 @@ export default function XposureCampaignComposer({ customers, canManageContacts }
     setReload(current => current + 1);
   }
 
-  async function submit(action: "review" | "send", useAiFormatting = false) {
+  async function submit(action: "review" | "send", useAiFormatting = action === "review") {
     if (!canReview || pending || (action === "send" && !review)) return;
     setPending(action);
     setError("");
@@ -158,7 +158,7 @@ export default function XposureCampaignComposer({ customers, canManageContacts }
           </select></label>
           <CampaignAiWriter key={templateKey(template)} endpoint="/api/portal/campaigns/writeup" context={{templateName:template.name,language:template.language}} values={mapPromotionMessage(template,message).values || {}} disabled={Boolean(pending) || Boolean(templateError)} onApply={values => changeMessage(renderPromotionMessage(template,{...values,customer_name:"{{customer_name}}"}))} />
           <label className={styles.field}>Message<textarea rows={7} value={message} maxLength={4000} disabled={Boolean(pending)} onChange={event => changeMessage(event.target.value)} aria-describedby="promotion-message-hint" /></label>
-          <p id="promotion-message-hint" className={styles.hint}>Your message is automatically formatted on the server. You will see the approved WhatsApp preview before sending.</p>
+          <p id="promotion-message-hint" className={styles.hint}>Paste or type the message normally. Review automatically maps it to the selected template, using AI only if the regular mapper cannot fit it. Complex mapping may use {calculateFluxCredits("web_ai", 1)} Flux Credits. Review the approved WhatsApp preview before sending.</p>
 
         </div>}
         {(contactError || templateError || error || !template) && <div className={styles.importActions}><button type="button" className={styles.secondary} disabled={loading || Boolean(pending)} onClick={refresh}>Refresh campaign information</button></div>}
@@ -187,7 +187,7 @@ export default function XposureCampaignComposer({ customers, canManageContacts }
         </label>
         {issues.length > 0 && <ul id="promotion-review-issues" className={styles.reviewIssues} aria-live="polite">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
         {(templateError || contactError) && <p className={styles.hint}>Refresh campaign information before reviewing.</p>}
-        {!review && <button type="button" className={styles.primary} disabled={!canReview || Boolean(pending)} aria-describedby={issues.length ? "promotion-review-issues" : undefined} onClick={() => void submit("review")}>{pending === "review" ? "Checking campaign…" : "Review campaign"}</button>}
+        {!review && <button type="button" className={styles.primary} disabled={!canReview || Boolean(pending)} aria-describedby={issues.length ? "promotion-review-issues" : undefined} onClick={() => void submit("review")}>{pending === "review" ? "Mapping and checking campaign…" : "Map message and review campaign"}</button>}
         {canUseAiFormatting && !review && <button type="button" className={styles.secondary} disabled={!canReview || Boolean(pending)} onClick={() => void submit("review", true)}>
           Try AI formatting · {calculateFluxCredits("web_ai", 1)} Flux Credits
         </button>}
