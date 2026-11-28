@@ -17,7 +17,11 @@ export async function readBrevoBatchEvents(batchId: string, sender: string, dead
     const timeout = AbortSignal.timeout(8000);
     const response = await fetch(url, { headers: { "api-key": key, Accept: "application/json" },
       cache: "no-store", signal: deadline ? AbortSignal.any([deadline, timeout]) : timeout });
-    if (!response.ok) throw new Error("Brevo event lookup unavailable");
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      const detail = String(error.message ?? "").replaceAll(key, "[redacted]").slice(0, 200);
+      throw new Error("Brevo event lookup HTTP " + response.status + ": " + detail);
+    }
     const data = await response.json();
     if (!Array.isArray(data.events) || data.events.length > pageSize) throw new Error("Invalid Brevo event report");
     rows.push(...data.events);

@@ -50,8 +50,8 @@ export async function runControlledDelivery() {
     try {
       const reconciled = await reconcileBrevoBatch(db, organization, batch.data, messages.data, AbortSignal.timeout(20000));
       console.log(JSON.stringify({ domain, ...reconciled }));
-    } catch {
-      console.log(JSON.stringify({ domain, reconciliationPending: true }));
+    } catch (error) {
+      console.log(JSON.stringify({ domain, reconciliationPending: true, error: error instanceof Error ? error.message : "Unspecified reconciliation failure" }));
     }
   }
 }
