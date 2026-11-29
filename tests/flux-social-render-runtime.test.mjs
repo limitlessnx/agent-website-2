@@ -32,7 +32,13 @@ test("both brands render every graphical layout as 1080x1350 PNGs with a synthet
         await writeFile(new URL(`${brand.name.toLowerCase().replaceAll(" ","-")}-${index}-${layout||"cover"}.png`,evidenceDir),png);
       }
     }
-    assert.equal(coverCalls,2);
+    for(const brand of [{name:"Fluxknight",identity:undefined},{name:"Limitless Realty",identity}]){
+      const response=await renderSlide({brandName:brand.name,identity:brand.identity,logoUrl:null,slide:{type:"hook",headline:"Ask before you pay",body:"Get clear answers before making a decision."},index:1,total:1,pillar:"Customer education",standalone:true},mockCover);
+      const png=Buffer.from(await response.arrayBuffer());
+      assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1350);
+      await writeFile(new URL(`${brand.name.toLowerCase().replaceAll(" ","-")}-standalone.png`,evidenceDir),png);
+    }
+    assert.equal(coverCalls,4);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
