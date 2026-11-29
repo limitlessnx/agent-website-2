@@ -88,3 +88,35 @@ test('an interrupted submit retains its exact request and prevents changing list
  await bulk.getByRole('button',{name:'Check saved batch result',exact:true}).click();expect(attempts).toHaveLength(2);expect(attempts[1]).toEqual(attempts[0]);
  await expect(bulk.getByRole('alert').filter({hasText:'Synthetic saved uncertainty'})).toBeVisible();
 });
+
+test('saved templates keep the uploaded audience and the final review action selects recipients without a zero-recipient dead end',async({page,context},info)=>{
+ await page.route('**/api/dashboard/gencouv/brevo-readiness',route=>route.fulfill({json:{configured:true,reachable:true,sendingAvailable:true,note:'Ready to send',accountCredits:300,remaining:300,used:0,verifiedSenders:['news@first.example.test'],domains:[{domain:'first.example.test',authenticated:true,senders:['news@first.example.test']}]}}));
+ const category='aaaaaaaa-1111-4111-8111-111111111111';
+ const template=await context.request.post('/api/dashboard/gencouv/campaigns',{headers:{origin},data:{from:'news@first.example.test',category_id:category,subject:'Saved message for uploaded leads',text:'Hello [Name], synthetic saved message.'}});expect(template.status()).toBe(200);const templateId=(await template.json()).campaign.id;
+ const revised=await context.request.post('/api/dashboard/gencouv/campaigns',{headers:{origin},data:{from:'news@first.example.test',subject:'Revised saved message',text:'Hello [Name], revised synthetic content.'}});expect(revised.status()).toBe(200);const revisedId=(await revised.json()).campaign.id;
+ await page.goto('/dashboard/gencouv/marketing',{waitUntil:'networkidle'});
+ await importContacts(page,'sixteen-uploaded-leads.csv',Array.from({length:16},(_,i)=>`uploaded${i}@example.test,Contact ${i}`).join('\n'));
+ const bulk=page.locator('#bulk-campaigns'),list=bulk.getByRole('combobox',{name:'Recipient list',exact:true});const chosenUpload=await list.inputValue();
+ await bulk.getByRole('combobox',{name:'Saved campaign',exact:true}).selectOption(templateId);
+ await expect(bulk.getByRole('combobox',{name:'Recipient category',exact:true})).toHaveValue('');
+ await expect(bulk.getByText('Ready to send',{exact:true})).toBeVisible();
+ const library=bulk.getByRole('region',{name:'Saved campaign message template',exact:true});
+ await library.getByRole('combobox',{name:'Saved campaign message template',exact:true}).selectOption(templateId);await library.getByRole('button',{name:'Load selected template',exact:true}).click();
+ await expect(list).toHaveValue(chosenUpload);await expect(bulk.getByText(/16 contacts in sixteen-uploaded-leads.csv/)).toBeVisible();await expect(bulk.getByText(/^0 recipients selected/)).toHaveCount(0);await expect(bulk.getByLabel(/I confirm these recipients/)).toBeDisabled();
+ const finalAction=bulk.getByRole('region',{name:'Send batch review',exact:true});const review=finalAction.getByRole('button',{name:'Review and select recipients',exact:true});await expect(review).toBeEnabled();await review.click();
+ await expect(bulk.getByText(/^16 recipients selected/)).toBeVisible();await expect(bulk.getByRole('button',{name:'Send one-time email to 16 recipients',exact:true})).toBeDisabled();
+ const campaignId=await bulk.getByRole('combobox',{name:'Saved campaign',exact:true}).inputValue();expect(campaignId).not.toBe(templateId);
+ // A deliberate nonmatching category is explained and can be removed without broadening outside the upload.
+ await bulk.getByRole('combobox',{name:'Recipient category',exact:true}).selectOption(category);await review.click();await expect(bulk.getByText('No contacts in sixteen-uploaded-leads.csv match the selected category. Your uploaded list is still selected.',{exact:true})).toBeVisible();
+ await bulk.getByRole('button',{name:'Review all contacts in this upload',exact:true}).click();await expect(bulk.getByText(/^16 recipients selected/)).toBeVisible();await expect(list).toHaveValue(chosenUpload);await expect(bulk.getByRole('combobox',{name:'Recipient category',exact:true})).toHaveValue('');
+ await bulk.locator('.gencouv-recipient-list input[type=checkbox]').first().uncheck();
+ await library.getByRole('combobox',{name:'Saved campaign message template',exact:true}).selectOption(revisedId);await library.getByRole('button',{name:'Load selected template',exact:true}).click();
+ await expect(bulk.getByLabel('Campaign subject',{exact:true})).toHaveValue('Revised saved message');await expect(list).toHaveValue(chosenUpload);await expect(bulk.getByText(/^15 recipients selected/)).toBeVisible();await expect(bulk.getByRole('combobox',{name:'Saved campaign',exact:true})).toHaveValue('');
+ await expect(bulk.getByLabel(/I reviewed the recipients/)).toBeDisabled();await expect(review).toBeEnabled();await review.click();await expect(bulk.getByText(/^15 recipients selected/)).toBeVisible();
+ const finalCampaignId=await bulk.getByRole('combobox',{name:'Saved campaign',exact:true}).inputValue();expect(finalCampaignId).not.toBe(campaignId);
+ const originals=(await(await context.request.get('/api/dashboard/gencouv/campaigns')).json()).campaigns;expect(originals.find((item:{id:string})=>item.id===templateId)).toMatchObject({subject:'Saved message for uploaded leads',text_body:'Hello [Name], synthetic saved message.',category_id:category});expect(originals.find((item:{id:string})=>item.id===revisedId)).toMatchObject({subject:'Revised saved message',text_body:'Hello [Name], revised synthetic content.'});
+ await bulk.getByLabel(/I confirm these recipients/).check();await bulk.getByLabel(/I reviewed the recipients/).check();
+ const send=finalAction.getByRole('button',{name:'Send one-time email to 15 recipients',exact:true});await expect(send).toBeEnabled();await send.scrollIntoViewIfNeeded();await page.screenshot({path:`test-results/gencouv-captures/template-recipient-review-${info.project.name}.png`,animations:'disabled',style:'nextjs-portal{display:none!important}'});
+ const payloads:Array<Record<string,unknown>>=[];await page.route('**/api/dashboard/gencouv/bulk-send',route=>{payloads.push(route.request().postDataJSON());return route.fulfill({json:{batch_id:'aaaaaaaa-4444-4444-8444-444444444444',status:'submitted',note:'Synthetic saved-template acceptance; no external email.'}});});
+ await send.click();await expect(bulk.getByRole('status').filter({hasText:'Synthetic saved-template acceptance'})).toBeVisible();expect(payloads).toHaveLength(1);expect(payloads[0].contact_ids).toHaveLength(15);expect(new Set(payloads[0].contact_ids as string[]).size).toBe(15);expect(payloads[0].campaign_id).toBe(finalCampaignId);expect(payloads[0].provider).toBe('brevo');expect((await(await context.request.get('http://127.0.0.1:4401/__qa/state')).json()).calls).toBe(0);
+});

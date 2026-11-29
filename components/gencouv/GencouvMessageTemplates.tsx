@@ -44,7 +44,7 @@ export function GencouvMessageTemplatesProvider({ children }: { children: ReactN
   }, [reload]);
   return <LibraryContext.Provider value={{ messages, loading, saving, error, hasMore, reload, more, save }}>{children}</LibraryContext.Provider>;
 }
-export default function GencouvMessageTemplates({ label, content, disabled, onUse }: { label: string; content: Content; disabled: boolean; onUse: (message: Message) => void }) {
+export default function GencouvMessageTemplates({ label, content, disabled, onUse, preserveRecipientList = false }: { label: string; content: Content; disabled: boolean; onUse: (message: Message) => void; preserveRecipientList?: boolean }) {
   const library = useGencouvMessageTemplates(), selectId = useId();
   const [selected, setSelected] = useState(""), [feedback, setFeedback] = useState(""), [error, setError] = useState("");
   async function save() {
@@ -55,13 +55,13 @@ export default function GencouvMessageTemplates({ label, content, disabled, onUs
   const saved = library.messages.find(message => message.id === selected);
   return <section className="gencouv-message-library" aria-label={label}>
     <h3>Saved message templates</h3>
-    <p>Save the current sender, subject and message for reuse. The subject is its title. Loading replaces this composer’s message and starts a fresh review without recipients.</p>
+    <p>Save the current sender, subject and message for reuse. The subject is its title. {preserveRecipientList?"Loading keeps your chosen recipient list. Review the loaded message before sending.":"Loading replaces this composer’s message and starts a fresh review without recipients."}</p>
     <label className="admin-field" htmlFor={selectId}>{label}<select id={selectId} disabled={disabled || library.loading} value={selected} onChange={event => { setSelected(event.target.value); setFeedback(""); }}>
       <option value="">Choose a saved message</option>{library.messages.map(message => <option key={message.id} value={message.id}>{message.subject}{message.updated_at ? ` · ${new Date(message.updated_at).toLocaleString()}` : ""}</option>)}
     </select></label>
     <div className="gencouv-action-row">
       <button type="button" disabled={disabled || library.saving || !content.subject.trim() || !content.text.trim()} onClick={() => void save()}>{library.saving ? "Saving template…" : "Save message as template"}</button>
-      <button type="button" disabled={disabled || !saved || library.loading} onClick={() => { if (saved) { onUse(saved); setFeedback("Template loaded as a new message. Review recipients before sending."); setError(""); } }}>Load selected template</button>
+      <button type="button" disabled={disabled || !saved || library.loading} onClick={() => { if (saved) { onUse(saved); setFeedback("Template loaded. Review recipients and the message before sending."); setError(""); } }}>Load selected template</button>
       <button type="button" disabled={library.loading} onClick={() => void library.reload()}>Refresh saved templates</button>
       {library.hasMore ? <button type="button" disabled={library.loading} onClick={() => void library.more()}>Load more saved templates</button> : null}
     </div>
