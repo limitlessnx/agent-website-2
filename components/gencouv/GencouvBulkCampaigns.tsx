@@ -185,7 +185,9 @@ export default function GencouvBulkCampaigns({uploadedList}: {uploadedList?: Gen
     {batch?<button type="button" disabled={busy} onClick={()=>void preview()}>Review remaining recipients</button>:null}
     <GencouvMessageTemplates preserveRecipientList label="Saved campaign message template" content={{from,subject,text:message}} disabled={busy||pendingRequest||Boolean(batch&&!['submitted','failed','cancelled'].includes(batch.status))} onUse={template=>{
       const keepRecipients=!batch&&!requestId&&(!saved||saved.status==="draft");
-      if(!keepRecipients){setCampaignId("");setCategory("");setAudience(null);setSelected([]);}
+      // Copy templates into a new draft while retaining an unsent audience for review.
+      setCampaignId("");
+      if(!keepRecipients){setCategory("");setAudience(null);setSelected([]);}
       if (provider === "resend" && gencouvResendSenders.includes(template.from_email)) setFrom(template.from_email);
       if (provider === "brevo" && brevo?.verifiedSenders.includes(template.from_email)) {
         setFrom(template.from_email);
