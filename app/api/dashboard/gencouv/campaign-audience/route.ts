@@ -4,6 +4,8 @@ import { requireAdminSystemScope } from "@/lib/admin-organization-scope";
 import { hasGencouvMarketingConsent } from "@/lib/gencouv-email-policy";
 import { GENCOUV_EMAIL } from "@/lib/gencouv-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveGencouvImportAudience } from "@/lib/gencouv-import-audience";
+import { gencouvError } from "@/lib/gencouv-admin";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -21,6 +23,12 @@ export async function GET(request: NextRequest) {
   const categoryId = request.nextUrl.searchParams.get("category_id") || "";
   if (categoryId && !uuid.test(categoryId)) return NextResponse.json({error:"Invalid category."},{status:400,headers});
   const db = createAdminClient();
+  const importBatchId = request.nextUrl.searchParams.get("import_batch_id") || "";
+  let imported: Awaited<ReturnType<typeof resolveGencouvImportAudience>> | null = null;
+  if (importBatchId) {
+    try { imported = await resolveGencouvImportAudience(db, organizationId, importBatchId); }
+    catch (error) { const safe = gencouvError(error); return NextResponse.json({error:safe.message},{status:safe.status,headers}); }
+  }
   const campaignId=request.nextUrl.searchParams.get("campaign_id")||"";
   if(campaignId&&!uuid.test(campaignId))return NextResponse.json({error:"Invalid campaign."},{status:400,headers});
   const reserved=new Set<string>();
@@ -31,7 +39,7 @@ export async function GET(request: NextRequest) {
     if(prior.error||prior.data?.length===10000)return NextResponse.json({error:"Campaign recipient reconciliation required."},{status:503,headers});
     for(const item of prior.data||[])if(item.status!=="failed"||item.provider_email_id)reserved.add(item.recipient_email.toLowerCase());
   }
-  let ids: string[] | null = null;
+  let ids: string[] | null = imported?.ids || null;
   if (categoryId) {
     const {data:category,error:categoryError} = await db.from("crm_lead_categories").select("id")
       .eq("organization_id",organizationId).eq("id",categoryId).maybeSingle();
@@ -40,7 +48,8 @@ export async function GET(request: NextRequest) {
       .select("customer_id").eq("organization_id",organizationId).eq("category_id",categoryId).limit(1001);
     if (error) return NextResponse.json({error:"Could not load category audience."},{status:503,headers});
     if(assigned?.length===1001)return NextResponse.json({error:"Category exceeds preview capacity. Narrow this category before sending."},{status:409,headers});
-    ids = (assigned || []).map(row=>row.customer_id);
+    const categoryIds = (assigned || []).map(row=>row.customer_id);
+    ids = ids ? ids.filter(id=>categoryIds.includes(id)) : categoryIds;
   }
   if (ids && !ids.length) return NextResponse.json({total:0,eligible:0,unverified:0,suppressed:0,contacts:[],truncated:false},{headers});
   let query = db.from("crm_customers").select("id,full_name,email,metadata,status")
@@ -73,5 +82,5 @@ export async function GET(request: NextRequest) {
     else stats.unverified++;
     return {id:row.id,full_name:row.full_name,email,eligible,reason:blocked?"suppressed":previouslyReserved?"already_reserved":!GENCOUV_EMAIL.test(email)?"invalid_email":eligible?"consent_granted":"consent_unverified"};
   });
-  return NextResponse.json({total:contacts.length,...stats,truncated,contacts:contacts.slice(0,500),note:"Preview only. No audience is enrolled or emailed."},{headers});
+  return NextResponse.json({total:contacts.length,...stats,truncated,contacts:contacts.slice(0,500),upload:imported?.upload||null,note:"Preview only. No audience is enrolled or emailed."},{headers});
 }

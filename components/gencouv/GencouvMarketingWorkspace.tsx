@@ -5,6 +5,7 @@ import GencouvEmailHistory from "@/components/gencouv/GencouvEmailHistory";
 import "./gencouv-marketing.css";
 import GencouvContactImport from "@/components/gencouv/GencouvContactImport";
 import GencouvBulkCampaigns, { gencouvResendSenders } from "@/components/gencouv/GencouvBulkCampaigns";
+import type { GencouvImport } from "@/lib/gencouv-imports";
 
 const templates = {
   blank: {subject:"",text:""},
@@ -12,6 +13,7 @@ const templates = {
   portfolio: {subject:"Gencouv Capital portfolio management enquiry",text:"Hello [Name],\n\nThank you for your interest in Gencouv Capital. I would be happy to share our portfolio management process and discuss whether it fits your objectives.\n\nBest regards,\nGencouv Capital"}
 } as const;
 export default function GencouvMarketingWorkspace(){
+  const [uploadedList,setUploadedList] = useState<GencouvImport|null>(null);
   const [starter,setStarter] = useState("blank");
   const [from,setFrom] = useState("info@gencouv.com");
   const [to,setTo] = useState("");
@@ -39,8 +41,8 @@ export default function GencouvMarketingWorkspace(){
     finally{submissionLock.current=false;setSending(false);}
   }
   return <GencouvMessageTemplatesProvider><div className="gencouv-marketing" style={{display:"grid",gap:18,maxWidth:1060,margin:"0 auto"}}>
-    <GencouvContactImport compact />
-    <GencouvBulkCampaigns />
+    <GencouvContactImport compact onUseUpload={upload=>setUploadedList({...upload})} />
+    <GencouvBulkCampaigns uploadedList={uploadedList} />
     <section id="gencouv-proposal" className="admin-panel">
       <div className="admin-panel-header"><div><h2>Compose an individual proposal</h2><p>Send a manually reviewed, one-recipient Gencouv email via Resend. This does not start a marketing campaign.</p></div><span className="admin-status">Resend</span></div>
       <div style={{display:"grid",gap:14}}>
