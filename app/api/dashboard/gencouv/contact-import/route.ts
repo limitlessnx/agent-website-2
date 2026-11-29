@@ -2,17 +2,19 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { requireGencouvAdmin, gencouvError, gencouvPrivateHeaders, GENCOUV_UUID, GencouvRequestError } from "@/lib/gencouv-admin";
 import { parseGencouvContacts, GENCOUV_IMPORT_BYTES } from "@/lib/gencouv-contact-import";
+import { summarizeGencouvImport } from "@/lib/gencouv-imports";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export async function GET() {
+export async function GET(request?: Request) {
   try {
     const { db, organizationId } = await requireGencouvAdmin();
+    const historyOnly = request && new URL(request.url).searchParams.get("view") === "imports";
     const [contacts, history] = await Promise.all([
-      db.from("crm_customers").select("id,full_name,email,company_name,metadata,created_at").eq("organization_id", organizationId).not("email", "is", null).order("created_at", { ascending: false }).limit(100),
+      historyOnly ? Promise.resolve({data: [], error: null}) : db.from("crm_customers").select("id,full_name,email,company_name,metadata,created_at").eq("organization_id", organizationId).not("email", "is", null).order("created_at", { ascending: false }).limit(100),
       db.from("gencouv_sync_runs").select("id,status,records_read,records_written,metadata,started_at,completed_at").eq("organization_id", organizationId).eq("source", "dashboard").eq("metadata->>import_kind", "document_import").order("started_at", { ascending: false }).limit(20),
     ]);
     if (contacts.error) throw contacts.error;
-    return NextResponse.json({ contacts: contacts.data || [], history: history.error ? null : history.data || [], history_unavailable: Boolean(history.error) }, { headers: gencouvPrivateHeaders });
+    return NextResponse.json({ contacts: contacts.data || [], history: history.error ? null : (history.data || []).map(summarizeGencouvImport), history_unavailable: Boolean(history.error) }, { headers: gencouvPrivateHeaders });
   } catch (error) { const safe = gencouvError(error); return NextResponse.json({ error: safe.message }, { status: safe.status, headers: gencouvPrivateHeaders }); }
 }
 export async function POST(request: Request) {

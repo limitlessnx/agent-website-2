@@ -1,10 +1,11 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const {PGlite}=require('@electric-sql/pglite');
 const org='05737e03-f8f0-4202-8e9b-0a8982a1091c',other='aaaaaaaa-1111-4111-8111-111111111111',contact='bbbbbbbb-1111-4111-8111-111111111111';
+const importMembershipMigration='supabase/migrations/20261129090733_gencouv_import_membership.sql';
 let db;test.before(async()=>{db=new PGlite();await db.exec(fs.readFileSync('tests/fixtures/gencouv-marketing.sql','utf8'));await db.exec(fs.readFileSync('supabase/migrations/20261122181636_gencouv_email_marketing_reliability.sql','utf8'));await db.exec(fs.readFileSync('supabase/migrations/20261123075453_gencouv_native_dashboard_controls.sql','utf8'));await db.exec(fs.readFileSync('supabase/migrations/20261124150809_gencouv_contact_name_personalization.sql','utf8'));for (const migration of [
   '20261128070620_gencouv_brevo_reservations.sql',
   '20261128070632_gencouv_brevo_delivery_events.sql',
   '20261128070637_gencouv_brevo_receipts.sql',
-]) await db.exec(fs.readFileSync('supabase/migrations/' + migration, 'utf8'));await db.query('insert into organizations(id) values($1),($2)',[org,other]);await db.query("insert into gencouv_campaign_settings(organization_id,campaign_key,daily_send_limit) values($1,'gencouv_long_form_copy_trading',10)",[org]);await db.query("insert into crm_customers(id,organization_id,email,full_name,metadata) values($1,$2,'eligible@example.test','Synthetic Contact',$3)",[contact,org,JSON.stringify({marketing_consent:'granted',consent_source:'Synthetic explicit opt-in',consent_recorded_at:'2026-11-01T00:00:00Z'})]);});test.after(async()=>{await db?.close();});
+]) await db.exec(fs.readFileSync('supabase/migrations/' + migration, 'utf8'));await db.exec(fs.readFileSync(importMembershipMigration,'utf8'));await db.query('insert into organizations(id) values($1),($2)',[org,other]);await db.query("insert into gencouv_campaign_settings(organization_id,campaign_key,daily_send_limit) values($1,'gencouv_long_form_copy_trading',10)",[org]);await db.query("insert into crm_customers(id,organization_id,email,full_name,metadata) values($1,$2,'eligible@example.test','Synthetic Contact',$3)",[contact,org,JSON.stringify({marketing_consent:'granted',consent_source:'Synthetic explicit opt-in',consent_recorded_at:'2026-11-01T00:00:00Z'})]);});test.after(async()=>{await db?.close();});
 async function reserve(key,hash='hash',extra={}){const input={mode:'one_time',from:'info@gencouv.com',subject:'Synthetic campaign',text:'Synthetic message',contact_ids:[contact],confirmed:true,consent_confirmed:true,...extra};return(await db.query('select gencouv_reserve_send_batch($1,$2,$3,$4,$5) as result',[org,key,hash,JSON.stringify(input),'operator@example.test'])).rows[0].result;}
 test('new batch reserves existing ledger before submission and request replay never creates duplicates',async()=>{const key='cccccccc-1111-4111-8111-111111111111';const first=await reserve(key);assert.equal(first.created,true);assert.equal(first.messages[0].status,'queued');const second=await reserve(key);assert.equal(second.created,false);assert.equal(second.batch_id,first.batch_id);assert.equal(second.messages[0].id,first.messages[0].id);await assert.rejects(()=>reserve(key,'changed'),/different content/);});
 test('unknown submissions remain held and authorized at most once',async()=>{const r=await reserve('cccccccc-2222-4222-8222-222222222222');assert.equal((await db.query('select gencouv_authorize_send_batch($1,$2) as allowed',[org,r.batch_id])).rows[0].allowed,true);assert.equal((await db.query('select gencouv_authorize_send_batch($1,$2) as allowed',[org,r.batch_id])).rows[0].allowed,false);const done=(await db.query("select gencouv_finish_send_batch($1,$2,'unknown','[]','Synthetic timeout') as result",[org,r.batch_id])).rows[0].result;assert.equal(done.messages[0].status,'unknown');assert.equal((await reserve('cccccccc-2222-4222-8222-222222222222')).created,false);});
@@ -129,4 +130,43 @@ test('Brevo shares the credit ceiling across two domains and holds a campaign re
   await assert.rejects(() => reserve('abababab-7777-4777-8777-777777777777', 'cross-provider', {
     campaign_id: campaignId, contact_ids: [first],
   }), /Duplicate campaign recipient/);
+});
+
+test('re-uploaded contacts form an exact dated list without duplicating CRM rows or changing first upload dates',async()=>{
+ const firstId='fafafafa-1111-4111-8111-111111111111',secondId='fafafafa-2222-4222-8222-222222222222';
+ const invoke=(key,hash,contacts)=>db.query('select gencouv_import_contacts($1,$2,$3,$4,null,true,$5,$6,$7) as result',[org,key,hash,JSON.stringify(contacts),'Synthetic existing permission source','dated-upload.csv','operator@example.test']);
+ const rows=[{email:'upload-one@example.test',full_name:'Saved One'},{email:'upload-two@example.test',full_name:'Saved Two'},{email:'upload-outside@example.test',full_name:'Outside'}];
+ const first=(await invoke(firstId,'first-upload',rows)).rows[0].result;
+ const before=(await db.query("select id,email,full_name,created_at,metadata from crm_customers where email like 'upload-%@example.test' order by email")).rows;
+ const repeat=(await invoke(secondId,'repeat-upload',[{email:'UPLOAD-TWO@example.test',full_name:'Do not replace'},{email:'upload-one@example.test',full_name:'Do not replace'}])).rows[0].result;
+ assert.equal(repeat.imported,0);assert.equal(repeat.already_saved,2);assert.equal(repeat.total,2);assert.equal(repeat.filename,'dated-upload.csv');assert.ok(repeat.uploaded_at);assert.equal(first.total,3);
+ const after=(await db.query("select id,email,full_name,created_at,metadata from crm_customers where email like 'upload-%@example.test' order by email")).rows;assert.deepEqual(after,before);
+ const run=(await db.query('select records_read,records_written,metadata,started_at from gencouv_sync_runs where id=$1',[secondId])).rows[0];
+ assert.equal(run.records_read,2);assert.equal(run.records_written,0);assert.equal(run.metadata.contact_ids.length,2);
+ assert.deepEqual([...run.metadata.contact_ids].sort(),before.filter(c=>c.email!=='upload-outside@example.test').map(c=>c.id).sort());
+ assert.equal(new Date(run.started_at).toISOString(),new Date(repeat.uploaded_at).toISOString());
+ assert.deepEqual((await invoke(secondId,'repeat-upload',rows.slice(0,2))).rows[0].result,repeat);
+ await assert.rejects(()=>invoke(secondId,'changed-request',rows),/already used/);
+ assert.equal((await db.query('select count(*)::int n from gencouv_sync_runs where id=$1',[secondId])).rows[0].n,1);
+});
+test('saved upload membership preserves unknown consent and shared suppression on existing contacts',async()=>{
+ await db.query("insert into crm_customers(organization_id,email,metadata) values($1,'upload-unknown@example.test','{\"marketing_consent\":\"unknown\"}'),($1,'upload-denied@example.test','{\"marketing_consent\":\"denied\"}')",[org]);
+ await db.query("insert into gencouv_suppression_list(organization_id,normalized_email,reason) values($1,'upload-denied@example.test','unsubscribed')",[org]);
+ const key='fafafafa-3333-4333-8333-333333333333';await db.query('select gencouv_import_contacts($1,$2,$3,$4,null,true,$5,$6,$7)',[org,key,'protected-upload',JSON.stringify([{email:'upload-unknown@example.test'},{email:'upload-denied@example.test'}]),'Synthetic reviewed new contact permission','existing.csv','operator@example.test']);
+ const contacts=(await db.query("select id,email,metadata from crm_customers where email in ('upload-unknown@example.test','upload-denied@example.test') order by email")).rows;
+ assert.equal(contacts[0].metadata.marketing_consent,'denied');assert.equal(contacts[1].metadata.marketing_consent,'unknown');
+ assert.equal((await db.query("select count(*)::int n from gencouv_suppression_list where normalized_email='upload-denied@example.test'")).rows[0].n,1);
+ await assert.rejects(()=>reserve('fafafafa-4444-4444-8444-444444444444','unknown-stays-blocked',{contact_ids:[contacts[1].id]}),/permission or suppression/);
+});
+test('upload membership handles 500 recipients, rejects other tenants and remains service-only',async()=>{
+ const key='fafafafa-5555-4555-8555-555555555555';const contacts=Array.from({length:500},(_,i)=>({email:`upload-500-${i}@example.test`,full_name:`Synthetic ${i}`}));
+ const args=[org,key,'full-upload',JSON.stringify(contacts),null,false,'','synthetic-500.csv','operator@example.test'];
+ const result=(await db.query('select gencouv_import_contacts($1,$2,$3,$4,$5,$6,$7,$8,$9) as result',args)).rows[0].result;assert.equal(result.imported,500);assert.equal(result.total,500);
+ const ids=(await db.query('select metadata->\'contact_ids\' ids from gencouv_sync_runs where id=$1',[key])).rows[0].ids;assert.equal(new Set(ids).size,500);
+ await assert.rejects(()=>db.query('select gencouv_import_contacts($1,$2,$3,$4,$5,$6,$7,$8,$9)',[other,'fafafafa-6666-4666-8666-666666666666',...args.slice(2)]),/Invalid import/);
+ const acl=(await db.query("select has_function_privilege('anon','gencouv_import_contacts(uuid,uuid,text,jsonb,uuid,boolean,text,text,text)','execute') anon,has_function_privilege('authenticated','gencouv_import_contacts(uuid,uuid,text,jsonb,uuid,boolean,text,text,text)','execute') authenticated,has_function_privilege('service_role','gencouv_import_contacts(uuid,uuid,text,jsonb,uuid,boolean,text,text,text)','execute') service,prosecdef from pg_proc where oid='gencouv_import_contacts(uuid,uuid,text,jsonb,uuid,boolean,text,text,text)'::regprocedure")).rows[0];assert.equal(acl.anon,false);assert.equal(acl.authenticated,false);assert.equal(acl.service,true);assert.equal(acl.prosecdef,false);
+});
+test('an invalid row rolls back upload history and all newly inserted contacts',async()=>{
+ const key='fafafafa-7777-4777-8777-777777777777';await assert.rejects(()=>db.query('select gencouv_import_contacts($1,$2,$3,$4,null,false,$5,$6,$7)',[org,key,'rollback-upload',JSON.stringify([{email:'upload-rollback@example.test'},{email:'invalid'}]),'','rollback.csv','operator@example.test']),/Invalid email/);
+ assert.equal((await db.query('select count(*)::int n from gencouv_sync_runs where id=$1',[key])).rows[0].n,0);assert.equal((await db.query("select count(*)::int n from crm_customers where email='upload-rollback@example.test'")).rows[0].n,0);
 });

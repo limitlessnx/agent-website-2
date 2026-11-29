@@ -39,3 +39,11 @@
 .gencouv-marketing .gencouv-upload-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:10px 16px;box-sizing:border-box;border:1px solid #a78bfa;border-radius:12px;background:#7c3aed;color:#fff;font-weight:600;text-decoration:none}
 .gencouv-marketing .gencouv-upload-link:hover{background:#6d28d9}
 .gencouv-message-library{min-width:0;margin-block:20px;padding:16px;border:1px solid var(--admin-border,#493268);border-radius:14px;background:var(--admin-bg,#10091e)}
+.gencouv-upload-summary,.gencouv-send-action{margin-block:16px;padding:16px;border:1px solid #a78bfa;border-radius:14px;background:var(--admin-bg,#10091e)}
+.gencouv-upload-history{padding-block:14px;border-bottom:1px solid var(--admin-border,#493268)}
+.gencouv-upload-history p,.gencouv-upload-summary p{margin-block:8px}
+.gencouv-send-action button{width:100%}
+.gencouv-send-guidance{margin-top:0}
+.gencouv-message-preview p[aria-label]{max-height:320px;overflow-y:auto;white-space:pre-wrap}
+#bulk-campaigns,#gencouv-audience-review{scroll-margin-top:130px}
+@media(max-width:600px){.gencouv-marketing input:not([type=checkbox]),.gencouv-marketing select,.gencouv-marketing textarea{font-size:16px!important}.gencouv-upload-summary button,.gencouv-upload-history button{width:100%}}
