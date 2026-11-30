@@ -120,7 +120,7 @@ export async function queueLimitlessFollowup(args: { organizationId: string; age
   return { followup, pipeline: "limitless_follow_ups", duplicateGoalEnqueue: false, phone };
 }
 
-export async function queueLimitlessPropertyFollowupSequence(args: { organizationId: string; agentId: string; customerId: string; leadId?: string; customerPhone?: string; customerName?: string; propertyContext: unknown; consentAt: string; consentSource: string; consentActor: string; explicitRenewedConsent: boolean; specificPropertyMentioned?: boolean }) {
+export async function queueLimitlessPropertyFollowupSequence(args: { organizationId: string; agentId: string; customerId: string; leadId?: string; customerPhone?: string; customerName?: string; propertyContext: unknown; consentAt: string; consentSource: string; consentActor: string; explicitRenewedConsent: boolean; specificPropertyMentioned?: boolean; lastInteractionAt?: string }) {
   const admin = createAdminClient();
   if (args.organizationId !== LIMITLESS_REALTY_ORGANIZATION_ID) throw new Error("Limitless follow-ups are restricted to the Limitless Realty organization.");
   const phoneVariants = limitlessPhoneCandidates(args.customerPhone || "");
@@ -197,7 +197,7 @@ export async function queueLimitlessPropertyFollowupSequence(args: { organizatio
   if (existingSequence) return { created: 0, skipped: "active_sequence_exists", sequenceId: existingSequence.id, followups: [] };
 
   const policy = await resolveFollowUpPolicy(args.organizationId, "limitless-realty");
-  const sequenceStartedAt = args.consentAt as string;
+  const sequenceStartedAt = args.lastInteractionAt || args.consentAt;
   const anchorTime = Date.parse(sequenceStartedAt);
   if (!Number.isFinite(anchorTime)) throw new Error("A valid explicit consent timestamp is required for the follow-up sequence.");
   const laterStepAnchor = new Date(anchorTime + 24 * 60 * 60 * 1000).toISOString();
