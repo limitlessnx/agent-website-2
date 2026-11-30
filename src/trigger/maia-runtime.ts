@@ -264,6 +264,7 @@ export const maiaProcessInboundMessage = task({
             customerName: payload.customerName,
             propertyContext,
             consentAt: new Date().toISOString(),
+            lastInteractionAt: new Date().toISOString(),
             consentSource: "maia_whatsapp_inbound",
             consentActor: `customer:${customerId}`,
             explicitRenewedConsent: explicitOptIn,
