@@ -1,4 +1,5 @@
 "use client";
+import PaymentSurfaceField from "@/components/real-estate/PaymentSurfaceField";
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -39,7 +40,7 @@ export default function PaymentRecordActions({ record }: { record: PaymentRecord
               }
             }}
           >
-            <input type="hidden" name="payment_record_id" value={record.id} />
+            <PaymentSurfaceField/><input type="hidden" name="payment_record_id" value={record.id} />
             <SubmitButton className="payment-action-button danger" actionLabel="Deleting…">Delete</SubmitButton>
           </form>
         </div>
@@ -47,7 +48,7 @@ export default function PaymentRecordActions({ record }: { record: PaymentRecord
 
       {editing ? (
         <form action={updatePaymentRecordAction} className="payment-record-edit-form">
-          <input type="hidden" name="payment_record_id" value={record.id} />
+          <PaymentSurfaceField/><input type="hidden" name="payment_record_id" value={record.id} />
           <input name="amount" type="number" min="1" defaultValue={record.amount} required aria-label="Payment amount" />
           <input name="payment_date" type="date" defaultValue={record.payment_date} required aria-label="Payment date" />
           <select name="payment_method" defaultValue={record.payment_method || "bank_transfer"} aria-label="Payment method">

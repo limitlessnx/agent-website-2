@@ -17,6 +17,8 @@ type Props = {
   automationIssues: number;
   now: number;
   loadError?: string;
+  controlEndpoint?: string;
+  draftsEndpoint?: string;
 };
 type StatusFilter = "active" | "paused" | "failed" | "unknown" | "completed" | "cancelled" | "stopped" | "opted_out" | "closed" | "all";
 type LogStatus = "all" | "success" | "failed" | "blocked";
@@ -55,6 +57,8 @@ function statusLabel(item: FollowupEnrollment) {
 
 export default function FollowupControlCenter(props: Props) {
   const router = useRouter();
+  const draftsEndpoint=props.draftsEndpoint||"/api/limitless/followup-drafts";
+  const controlEndpoint=props.controlEndpoint||"/api/admin/followups";
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<FollowupDraft[]>([]);
   const [draftBusy, setDraftBusy] = useState("");
@@ -65,18 +69,18 @@ export default function FollowupControlCenter(props: Props) {
   const [logWindow, setLogWindow] = useState<LogWindow>("7d");
   useEffect(() => {
     let active = true;
-    fetch("/api/limitless/followup-drafts").then(async response => {
+    fetch(draftsEndpoint).then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to load drafts.");
       if (active) setDrafts((data.drafts || []).filter((draft: FollowupDraft) => draft.status === "draft"));
     }).catch(error => { if (active) setMessage(error instanceof Error ? error.message : "Unable to load follow-up drafts."); })
       .finally(() => { if (active) setDraftsLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [draftsEndpoint]);
   async function reviewDraft(id: string, action: "approve" | "reject") {
     setDraftBusy(id); setMessage("");
     try {
-      const response = await fetch("/api/limitless/followup-drafts", {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action})});
+      const response = await fetch(draftsEndpoint, {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action})});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to review draft.");
       setDrafts(current => current.filter(draft => draft.id !== id));
@@ -114,7 +118,7 @@ export default function FollowupControlCenter(props: Props) {
         throw new Error("Exact customer and sequence identity is required for this control.");
       }
       const controlReason = reason || `operator_${action}`;
-      const response = await fetch("/api/admin/followups", {
+      const response = await fetch(controlEndpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

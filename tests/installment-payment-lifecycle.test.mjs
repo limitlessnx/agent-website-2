@@ -9,8 +9,8 @@ const billingPlans = load("lib/fluxknight-plans.ts");
 const read = (path) => readFileSync(path, "utf8");
 const actions = () => read("app/dashboard/limitless/payments/actions.ts");
 const runtime = () => read("lib/limitless-installment-reminder-runtime.ts");
-const overview = () => read("app/dashboard/limitless/payments/page.tsx");
-const management = () => read("app/dashboard/limitless/payments/installments/page.tsx");
+const overview = () => read("components/real-estate/PaymentsPage.tsx");
+const management = () => read("components/real-estate/InstallmentsPage.tsx");
 const migration = () => read("supabase/migrations/20261030191938_limitless_installment_reminder_contract_positive_guard.sql");
 const phoneContract = load("lib/limitless-followup-contract.ts", {}, "export { LIMITLESS_REALTY_ORGANIZATION_ID, followupErrorSummary, limitlessPhoneCandidates };");
 const scheduleHelpers = load("lib/limitless-installment-reminder-runtime.ts", {

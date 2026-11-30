@@ -45,6 +45,16 @@ function defaultResult(table) {
   throw new Error(`Unexpected table: ${table}`);
 }
 
+test('missing count evidence and errors without messages remain unavailable',async()=>{
+ for(const result of [{count:null,error:null},{count:null,error:{}},{count:-1,error:null}]) {
+  const h=harness({properties:result,real_estate_estates:result});
+  const state=await h.module.getRealEstateReadiness(orgId);
+  assert.equal(state.counts.properties.count,null);assert.ok(state.counts.properties.error);
+  assert.equal(state.checks.find(c=>c.key==='estate_catalog').status,'unverified');
+  assert.equal(state.checks.find(c=>c.key==='property_inventory').status,'unverified');
+ }
+});
+
 test('readiness verifies an active real-estate organization and scopes every operational query to its ID', async () => {
   const h = harness();
   const result = await h.module.getRealEstateReadiness(orgId);

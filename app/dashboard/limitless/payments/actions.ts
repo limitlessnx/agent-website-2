@@ -17,6 +17,12 @@ import {
 } from "@/lib/limitless-payments";
 import { retryLimitlessInstallmentReminder } from "@/lib/limitless-installment-reminder-runtime";
 
+import { requireRealEstateAccess } from "@/lib/real-estate-access";
+import { realEstateWorkspacePaths } from "@/lib/real-estate-workspace";
+import { assertFluxFeatureAccess } from "@/lib/flux-credits";
+
+const paymentPaths=(form:FormData)=>realEstateWorkspacePaths(form.get("workspace_surface")==="portal"?"portal":"dashboard");
+
 const CADENCES = new Set(["weekly", "biweekly", "monthly"]);
 
 function money(value: FormDataEntryValue | null) {
@@ -48,13 +54,21 @@ function endAtFromFinalDate(value: string | null) {
   return value ? new Date(`${value}T23:59:59.999+01:00`).toISOString() : null;
 }
 
-async function requireAdmin() {
+async function requireAdmin(formData:FormData) {
+  if(formData.get("workspace_surface")==="portal") {
+    const scope=await requireRealEstateAccess("payments.write","portal");
+    if(formData.get("reminders_enabled")) await assertFluxFeatureAccess(scope.organizationId,"reminders");
+    const propertyId=String(formData.get("property_id")||"").trim();
+    if(propertyId) { const {data,error}=await createAdminClient().from("properties").select("id").eq("id",propertyId).eq("organization_id",scope.organizationId).maybeSingle();if(error)throw error;if(!data)throw new Error("Property not found in this organization."); }
+    return {email:scope.actorId};
+  }
   const session = await getAdminSession();
   if (!session) redirect("/login?next=/dashboard/limitless/payments");
   return session;
 }
 
-async function resolveScope() {
+async function resolveScope(formData:FormData) {
+  if(formData.get("workspace_surface")==="portal") {const scope=await requireRealEstateAccess("payments.write","portal");return {organizationId:scope.organizationId,companyName:scope.name};}
   const { organizationId, name } = await resolveAdminOrganizationScope();
   if (!organizationId || organizationId.startsWith("unavailable:")) {
     throw new Error("Active organization context is required.");
@@ -63,8 +77,8 @@ async function resolveScope() {
 }
 
 export async function createPaymentPlanAction(formData: FormData) {
-  const session = await requireAdmin();
-  const { organizationId } = await resolveScope();
+  const session = await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
 
   const contactId = String(formData.get("contact_id") || "").trim() || null;
   const manualName = String(formData.get("client_name_manual") || "").trim();
@@ -164,14 +178,14 @@ export async function createPaymentPlanAction(formData: FormData) {
     });
   }
 
-  revalidatePath("/dashboard/limitless/payments");
-  revalidatePath("/dashboard/limitless/payments/installments");
-  redirect("/dashboard/limitless/payments/installments?success=installment-created");
+  revalidatePath(paymentPaths(formData).payments);
+  revalidatePath(`${paymentPaths(formData).payments}/installments`);
+  redirect(`${paymentPaths(formData).payments}/installments?success=installment-created`);
 }
 
 export async function createOutrightPaymentAction(formData: FormData) {
-  const session = await requireAdmin();
-  const { organizationId } = await resolveScope();
+  const session = await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
 
   const contactId = String(formData.get("contact_id") || "").trim() || null;
   const manualName = String(formData.get("client_name_manual") || "").trim();
@@ -251,13 +265,13 @@ export async function createOutrightPaymentAction(formData: FormData) {
     created_by: session.email,
   });
 
-  revalidatePath("/dashboard/limitless/payments");
-  redirect("/dashboard/limitless/payments");
+  revalidatePath(paymentPaths(formData).payments);
+  redirect(paymentPaths(formData).payments);
 }
 
 export async function recordPaymentAction(formData: FormData) {
-  const session = await requireAdmin();
-  const { organizationId } = await resolveScope();
+  const session = await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const planId = String(formData.get("payment_plan_id") || "");
   const amount = money(formData.get("amount"));
   if (!planId || amount <= 0) throw new Error("Select a payment plan and enter a valid payment amount.");
@@ -284,12 +298,12 @@ export async function recordPaymentAction(formData: FormData) {
     notes: String(formData.get("notes") || "").trim() || null,
     created_by: session.email,
   });
-  revalidatePath("/dashboard/limitless/payments");
+  revalidatePath(paymentPaths(formData).payments);
 }
 
 export async function updatePaymentRecordAction(formData: FormData) {
-  await requireAdmin();
-  const { organizationId } = await resolveScope();
+  await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const recordId = String(formData.get("payment_record_id") || "");
   const amount = money(formData.get("amount"));
   if (!recordId || amount <= 0) throw new Error("A valid payment record and amount are required.");
@@ -300,21 +314,21 @@ export async function updatePaymentRecordAction(formData: FormData) {
     payment_reference: String(formData.get("payment_reference") || "").trim() || null,
     notes: String(formData.get("notes") || "").trim() || null,
   });
-  revalidatePath("/dashboard/limitless/payments");
+  revalidatePath(paymentPaths(formData).payments);
 }
 
 export async function deletePaymentRecordAction(formData: FormData) {
-  await requireAdmin();
-  const { organizationId } = await resolveScope();
+  await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const recordId = String(formData.get("payment_record_id") || "");
   if (!recordId) throw new Error("Payment record is required.");
   await deletePaymentRecord(organizationId, recordId);
-  revalidatePath("/dashboard/limitless/payments");
+  revalidatePath(paymentPaths(formData).payments);
 }
 
 export async function updatePlanStatusAction(formData: FormData) {
-  await requireAdmin();
-  const { organizationId } = await resolveScope();
+  await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const planId = String(formData.get("payment_plan_id") || "");
   const status = String(formData.get("status") || "active");
   const frequency = String(formData.get("frequency") || "").trim();
@@ -344,23 +358,23 @@ export async function updatePlanStatusAction(formData: FormData) {
   if (status === "completed") payload.reminders_enabled = false;
 
   await updatePaymentPlan(organizationId, planId, payload);
-  revalidatePath("/dashboard/limitless/payments");
+  revalidatePath(paymentPaths(formData).payments);
 }
 
 export async function retryReminderAttemptAction(formData: FormData) {
-  await requireAdmin();
-  const { organizationId } = await resolveScope();
+  await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const planId = String(formData.get("payment_plan_id") || "").trim();
   const attemptId = String(formData.get("reminder_attempt_id") || "").trim();
   if (!planId || !attemptId) throw new Error("A failed reminder attempt and installment plan are required.");
   await retryLimitlessInstallmentReminder({ organizationId, planId, attemptId });
-  revalidatePath("/dashboard/limitless/payments");
-  revalidatePath("/dashboard/limitless/payments/installments");
+  revalidatePath(paymentPaths(formData).payments);
+  revalidatePath(`${paymentPaths(formData).payments}/installments`);
 }
 
 export async function saveReminderTemplateAction(formData: FormData) {
-  await requireAdmin();
-  const { organizationId } = await resolveScope();
+  await requireAdmin(formData);
+  const { organizationId } = await resolveScope(formData);
   const id = String(formData.get("template_id") || "");
   const payload = {
     name: String(formData.get("name") || "Installment Payment Reminder").trim(),
@@ -378,5 +392,5 @@ export async function saveReminderTemplateAction(formData: FormData) {
   if (!payload.message_template.includes("{{installment_amount}}") || !payload.message_template.includes("{{due_date}}")) throw new Error("Reminder content must include installment amount and due date placeholders.");
   if (id) await updateReminderTemplate(organizationId, id, payload);
   else await createReminderTemplate(organizationId, payload);
-  revalidatePath("/dashboard/limitless/payments/installments");
+  revalidatePath(`${paymentPaths(formData).payments}/installments`);
 }

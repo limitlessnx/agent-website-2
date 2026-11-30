@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
-type Props = { propertyId: string; propertyTitle: string; existingLink?: string };
+type Props = { propertyId: string; propertyTitle: string; existingLink?: string; endpoint?: string };
 
-export default function PropertyImageUploader({ propertyId, propertyTitle, existingLink }: Props) {
+export default function PropertyImageUploader({ propertyId, propertyTitle, existingLink, endpoint = "/api/admin/property-images" }: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -16,6 +16,7 @@ export default function PropertyImageUploader({ propertyId, propertyTitle, exist
     try {
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
+        let uploadFile = file;
         if (file.type.startsWith("image/")) {
           const bitmap = await createImageBitmap(file);
           const maxDimension = 1800;
@@ -30,13 +31,13 @@ export default function PropertyImageUploader({ propertyId, propertyTitle, exist
           const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78));
           if (!blob) throw new Error(`Could not prepare ${file.name}.`);
           const image = new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
-          files[index] = image;
+          uploadFile = image;
         }
         const body = new FormData();
         body.set("property_id", propertyId);
         body.set("property_title", propertyTitle);
-        body.set("property_media", files[index]);
-        const response = await fetch("/api/admin/property-images", { method: "POST", body });
+        body.set("property_media", uploadFile);
+        const response = await fetch(endpoint, { method: "POST", body });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Upload failed with status ${response.status}.`);
         setMessage(`Uploaded ${index + 1} of ${files.length}…`);
