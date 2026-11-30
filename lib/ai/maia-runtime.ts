@@ -300,7 +300,7 @@ function toolSet(): ToolDefinition[] {
             conversation_log: [],
           };
           const result = existing.data
-            ? await admin.from("leads").update(payload).eq("id", existing.data.id).eq("organization_id", ctx.organizationId).select("id,name,phone,status,updated_at").single()
+            ? await admin.from("leads").update({ ...(email ? { email } : {}), ...(payload.budget ? { budget: payload.budget } : {}), ...(payload.property_interest ? { property_interest: payload.property_interest } : {}), ...(payload.notes ? { notes: payload.notes } : {}), updated_at: new Date().toISOString() }).eq("id", existing.data.id).eq("organization_id", ctx.organizationId).select("id,name,phone,status,updated_at").single()
             : await admin.from("leads").insert(payload).select("id,name,phone,status,created_at").single();
           if (result.error) throw result.error;
           return { source: "fluxknight_limitless_dashboard", lead: result.data };
@@ -321,7 +321,7 @@ function toolSet(): ToolDefinition[] {
         }
         const existing = await admin.from("crm_leads").select("id").eq("organization_id", ctx.organizationId).eq("customer_id", customer.id).maybeSingle();
         const payload = { organization_id: ctx.organizationId, customer_id: customer.id, assigned_agent_id: ctx.agentId, summary: text(input.summary).slice(0, 500) || null, details: json(input.details), stage: text(input.stage) || "new", score: text(input.score) || null, value_estimate: typeof input.valueEstimate === "number" ? input.valueEstimate : null, currency: text(input.currency) || "NGN", updated_at: new Date().toISOString() };
-        const result = existing.data ? await admin.from("crm_leads").update(payload).eq("id", existing.data.id).eq("organization_id", ctx.organizationId).select("id,stage,summary,updated_at").single() : await admin.from("crm_leads").insert(payload).select("id,stage,summary,updated_at").single();
+        const result = existing.data ? await admin.from("crm_leads").update({ ...(payload.summary ? { summary: payload.summary } : {}), ...(payload.value_estimate !== null ? { value_estimate: payload.value_estimate } : {}), updated_at: payload.updated_at }).eq("id", existing.data.id).eq("organization_id", ctx.organizationId).select("id,stage,summary,updated_at").single() : await admin.from("crm_leads").insert(payload).select("id,stage,summary,updated_at").single();
         if (result.error) throw result.error;
         return { customer, lead: result.data };
       },
