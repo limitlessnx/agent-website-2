@@ -1,0 +1,49 @@
+name: Real estate reference template
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/portal/real-estate/**'
+      - 'app/api/portal/real-estate/**'
+      - 'components/real-estate/**'
+      - 'lib/real-estate-*.ts'
+      - 'supabase/migrations/*real_estate_reference_template.sql'
+      - 'tests/real-estate-reference-template.test.cjs'
+      - 'tests/helpers/real-estate-template-database.cjs'
+      - 'tests/real-estate-template/**'
+      - 'playwright.real-estate-template.config.ts'
+      - '.github/workflows/real-estate-template.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  template-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node --test tests/real-estate-reference-template.test.cjs tests/client-workspace-provisioning-idempotency.test.cjs tests/supabase-migration-ledger.test.mjs tests/installment-payment-lifecycle.test.mjs
+      - run: npx tsc --noEmit
+      - run: npx eslint components/real-estate app/portal/real-estate app/api/portal/real-estate lib/real-estate-access.ts lib/real-estate-workspace.ts tests/real-estate-reference-template.test.cjs tests/helpers/real-estate-template-database.cjs
+  template-responsive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright test --config playwright.real-estate-template.config.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: real-estate-template-browser-evidence
+          path: test-results/real-estate-template

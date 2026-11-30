@@ -49,17 +49,21 @@ export function getPublicMediaUrl(path: string) {
   return `${url.replace(/\/$/, "")}/storage/v1/object/public/${PUBLIC_MEDIA_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-export async function addPropertyImageUrl(propertyId: string, imageUrl: string) {
+export async function addPropertyImageUrl(propertyId: string, imageUrl: string, organizationId?: string) {
   if (!propertyId) throw new Error("Property ID is missing.");
   if (!imageUrl) throw new Error("Image URL is missing.");
   const supabase = adminClient();
-  const { data: current, error: readError } = await supabase.from("properties").select("id, image_urls, cover_image_url, drive_photos_link").eq("id", propertyId).maybeSingle();
+  let read = supabase.from("properties").select("id, image_urls, cover_image_url, drive_photos_link").eq("id", propertyId);
+  if (organizationId) read = read.eq("organization_id", organizationId);
+  const { data: current, error: readError } = await read.maybeSingle();
   if (readError) throw new Error(`Property image metadata read failed: ${readError.message}`);
   if (!current) throw new Error("Property was not found.");
   const existing = Array.isArray(current.image_urls) ? current.image_urls.filter((value: unknown): value is string => typeof value === "string" && value.length > 0) : [];
   const imageUrls = [...new Set([...existing, imageUrl])];
   const coverImageUrl = String(current.cover_image_url || current.drive_photos_link || imageUrls[0] || imageUrl);
-  const { data, error } = await supabase.from("properties").update({ image_urls: imageUrls, cover_image_url: coverImageUrl, drive_photos_link: coverImageUrl }).eq("id", propertyId).select("*").maybeSingle();
+  let write = supabase.from("properties").update({ image_urls: imageUrls, cover_image_url: coverImageUrl, drive_photos_link: coverImageUrl }).eq("id", propertyId);
+  if (organizationId) write = write.eq("organization_id", organizationId);
+  const { data, error } = await write.select("*").maybeSingle();
   if (error) throw new Error(`Property image metadata update failed: ${error.message}`);
   return data;
 }

@@ -321,9 +321,9 @@ test('dashboard visibly links estate creation, terms and FAQs to owning-estate p
   const fs = require('node:fs');
   const path = require('node:path');
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  const dashboard = read('app/dashboard/real-estate/page.tsx');
-  const estateList = read('app/dashboard/real-estate/estates/page.tsx');
-  const estateDetail = read('app/dashboard/real-estate/estates/[estateId]/page.tsx');
+  const dashboard = read('components/real-estate/OverviewPage.tsx');
+  const estateList = read('components/real-estate/EstatesPage.tsx');
+  const estateDetail = read('components/real-estate/EstateDetailsPage.tsx');
   const estateForm = read('app/dashboard/real-estate/estates/EstateForm.tsx');
   const maiaTools = read('lib/ai/maia-estate-tools.ts');
   const propertiesPage = read('app/dashboard/limitless/properties/page.tsx');

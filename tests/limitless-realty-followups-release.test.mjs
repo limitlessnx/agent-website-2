@@ -119,7 +119,7 @@ test("Follow-up control state maps to the real Maia follow_ups table", () => {
 });
 
 test("Follow-up dashboard exposes only runtime-aligned controls", () => {
-  const page = read("app/dashboard/limitless/followups/page.tsx");
+  const page = read("components/real-estate/FollowupsPage.tsx");
   const component = read("components/admin/FollowupControlCenter.tsx");
   assert.match(page, /Built-in cadence/);
   assert.match(page, /1, 3, 7, 14, 21, 30/);

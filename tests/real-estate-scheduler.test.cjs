@@ -29,5 +29,5 @@ test('existing safety-net dispatches inspection reminders only with a verified e
 });
 test('reminder activation is permission-, entitlement- and confirmation-gated with an atomic settings RPC',()=>{
  const action=fs.readFileSync('app/dashboard/real-estate/actions.ts','utf8');
- assert.match(action,/requireRealEstateAccess\("appointments\.write"\)/);assert.match(action,/assertFluxFeatureAccess\(scope\.organizationId,"reminders"\)/);assert.match(action,/confirm_change/);assert.match(action,/set_real_estate_inspection_automation/);
+ assert.match(action,/requireRealEstateAccess\("appointments\.write", text\(form,"workspace_surface"\)==="portal"\?"portal":"dashboard"\)/);assert.match(action,/assertFluxFeatureAccess\(scope\.organizationId,"reminders"\)/);assert.match(action,/confirm_change/);assert.match(action,/set_real_estate_inspection_automation/);
 });

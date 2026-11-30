@@ -43,6 +43,7 @@ export default function OrganizationDashboard({ data }: Props) {
       <div className="estate-hero-status"><span className={data.whatsappConnected ? "live-dot" : "pending-dot"} /><div><small>WhatsApp automation</small><strong>{data.whatsappConnected ? "Connected" : "Setup in progress"}</strong></div></div>
     </section>
     {!data.whatsappConnected ? <section className="estate-setup-hint"><div><p className="portal-kicker">Next step</p><strong>Connect WhatsApp to start handling enquiries.</strong><span>Fluxknight configures the agent after your business information is reviewed.</span></div><Link className="portal-button" href="/portal/integrations">Connect WhatsApp <ArrowUpRight size={15} /></Link></section> : null}
+    <Link className="portal-button secondary" href="/portal/real-estate">Open real estate operations, estates & inspections</Link>
     <section className="estate-metrics" aria-label="Business overview">
       <article><span><Home size={16} /> Total properties</span><strong>{activeProperties.length}</strong><small>Tenant catalog</small></article>
       <article><span><Users size={16} /> Total leads</span><strong>{data.leads.length}</strong><small>Known opportunities</small></article>
@@ -50,12 +51,12 @@ export default function OrganizationDashboard({ data }: Props) {
       <article><span><CircleDollarSign size={16} /> Flux Credits</span><strong>{data.fluxCredits === null ? "—" : data.fluxCredits.toLocaleString("en-NG")}</strong><small>{data.fluxCreditPercentUsed}% used this cycle</small></article>
     </section>
     <section className="estate-actions" aria-label="Quick actions">
-      <Action href="/portal/systems" label="Add Property" description="Manage your property catalog" icon={Plus} locked={!businessPlus && activeProperties.length === 0} />
+      <Action href="/portal/real-estate/property-editor#new-property" label="Add Property" description="Manage your property catalog" icon={Plus} locked={!businessPlus && activeProperties.length === 0} />
       <Action href="/portal/customers" label="Add Lead" description="Capture a new opportunity" icon={UserRound} />
-      <Action href="/portal/appointments" label="Schedule Viewing" description="Open booking records" icon={CalendarDays} />
+      <Action href="/portal/real-estate/inspections" label="Schedule Viewing" description="Open booking records" icon={CalendarDays} />
       <Action href="/portal/conversations" label="Send Message" description="Open customer conversations" icon={MessageCircle} />
-      <Action href="/portal/systems" label="Create Listing" description="Prepare a property listing" icon={FileText} locked={!businessPlus} />
-      <Action href="/portal/systems" label="Run Campaign" description="Review available automations" icon={Megaphone} locked={!data.planCode || !planIncludesFeature(data.planCode, "follow_ups")} />
+      <Action href="/portal/real-estate/property-editor#new-property" label="Create Listing" description="Prepare a property listing" icon={FileText} locked={!businessPlus} />
+      <Action href="/portal/campaigns" label="Run Campaign" description="Review available automations" icon={Megaphone} locked={!data.planCode || !planIncludesFeature(data.planCode, "follow_ups")} />
     </section>
     <section className="estate-section-head"><div><p className="portal-kicker">Property listings</p><h2>Available properties</h2></div><Link href="/portal/systems">See all <ChevronRight size={15} /></Link></section>
     <section className="estate-property-grid">

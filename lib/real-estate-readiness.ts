@@ -20,7 +20,11 @@ export async function getRealEstateReadiness(organizationId: string) {
 
   const count = async (table: string): Promise<CountResult> => {
     const result = await admin.from(table).select("id", { count: "exact", head: true }).eq("organization_id", id);
-    return result.error ? { count: null, error: result.error.message } : { count: result.count ?? 0, error: null };
+    if (result.error) return { count: null, error: result.error.message || "Saved records could not be counted." };
+    if (typeof result.count !== "number" || !Number.isSafeInteger(result.count) || result.count < 0) {
+      return { count: null, error: "The saved record count is unavailable." };
+    }
+    return { count: result.count, error: null };
   };
 
   const [properties, estates, inspections, handoffs, followups, appointments, integrations, agents, resources, wallet] = await Promise.all([
