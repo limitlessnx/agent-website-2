@@ -255,7 +255,22 @@ export const maiaProcessInboundMessage = task({
           return title.length >= 5 && lowerMessage.includes(title);
         })) || /\b(this|that|the)\s+(property|estate|land|plot|house|apartment)\b/i.test(effectiveMessage);
         const explicitOptIn = isExplicitLimitlessOptInMessage(effectiveMessage);
-        if (explicitOptIn && customerId) {
+        // Reuse consent only for the same verified property and customer.
+        const propertyId = propertyMentioned ? propertyContext?.matches?.[0]?.id : null;
+        let priorConsent: { consent_at: string; consent_source: string; consent_actor: string } | null = null;
+        if (!explicitOptIn && customerId && propertyId) {
+          const { data, error } = await createAdminClient().from("limitless_maia_followup_sequences")
+            .select("consent_state,consent_at,consent_source,consent_actor,status")
+            .eq("organization_id", payload.organizationId)
+            .eq("customer_id", customerId)
+            .eq("property_id", propertyId)
+            .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+          if (error) throw error;
+          if (data?.consent_state === "opted_in" && data.status === "active" && data.consent_at && data.consent_source && data.consent_actor) {
+            priorConsent = { consent_at: data.consent_at, consent_source: data.consent_source, consent_actor: data.consent_actor };
+          }
+        }
+        if ((explicitOptIn || priorConsent) && customerId) {
           scheduledFollowup = await queueLimitlessPropertyFollowupSequence({
             organizationId: payload.organizationId,
             agentId: payload.agentId,
@@ -263,10 +278,10 @@ export const maiaProcessInboundMessage = task({
             customerPhone: payload.customerPhone,
             customerName: payload.customerName,
             propertyContext,
-            consentAt: new Date().toISOString(),
+            consentAt: priorConsent?.consent_at || new Date().toISOString(),
             lastInteractionAt: new Date().toISOString(),
-            consentSource: "maia_whatsapp_inbound",
-            consentActor: `customer:${customerId}`,
+            consentSource: priorConsent?.consent_source || "maia_whatsapp_inbound",
+            consentActor: priorConsent?.consent_actor || `customer:${customerId}`,
             explicitRenewedConsent: explicitOptIn,
             specificPropertyMentioned: propertyMentioned,
           });
