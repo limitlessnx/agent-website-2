@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
         signed_in: false,
         account_mode: joiningOrganization ? "organization-member" : "unselected",
         requires_email_confirmation: true,
-        message: "Account created. Verify your email, then sign in to continue.",
+        message: "If email verification is needed, check your inbox. Already registered? Sign in or reset your password.",
       }, { status: 201 });
     }
     if (!auth.user?.id) {
