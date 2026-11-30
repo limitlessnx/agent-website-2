@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const page = fs.readFileSync("app/dashboard/limitless/payments/installments/page.tsx", "utf8");
+const page = fs.readFileSync("components/real-estate/InstallmentsPage.tsx", "utf8");
 const actions = fs.readFileSync("app/dashboard/limitless/payments/actions.ts", "utf8");
 const css = fs.readFileSync("app/dashboard/limitless/payments/payments.css", "utf8");
 
 test("installment creation gives explicit success feedback and refreshes the installment list", () => {
-  assert.match(actions, /revalidatePath\(\"\/dashboard\/limitless\/payments\/installments\"\)/);
-  assert.match(actions, /redirect\(\"\/dashboard\/limitless\/payments\/installments\?success=installment-created\"\)/);
+  assert.match(actions, /revalidatePath\(`\$\{paymentPaths\(formData\)\.payments\}\/installments`\)/);
+  assert.match(actions, /redirect\(`\$\{paymentPaths\(formData\)\.payments\}\/installments\?success=installment-created`\)/);
   assert.match(page, /Installment created successfully/);
   assert.match(page, /aria-live=\"polite\"/);
 });
