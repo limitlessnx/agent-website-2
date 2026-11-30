@@ -173,6 +173,32 @@ export const maiaProcessInboundMessage = task({
       const customerId = payload.customerPhone
         ? await resolveCanonicalCustomer({ organizationId: payload.organizationId, phone: payload.customerPhone, externalKey: "whatsapp:" + payload.customerPhone, fullName: payload.customerName || "WhatsApp customer", source: "maia-whatsapp-runtime" }).then((result) => result.customerId)
         : null;
+      // Register inbound prospects independently of model tool selection.
+      if (customerId && payload.customerPhone && payload.channel === "whatsapp" && !stopIntent) {
+        const admin = createAdminClient();
+        const now = new Date().toISOString();
+        if (isLimitlessRealty) {
+          const phone = normalizeLimitlessPhone(payload.customerPhone);
+          if (!phone) throw new Error("Invalid inbound lead phone");
+          const { data: candidates, error } = await admin.from("leads").select("id,phone").eq("organization_id", payload.organizationId).in("phone", limitlessPhoneCandidates(payload.customerPhone)).limit(21);
+          if (error) throw error;
+          if ((candidates || []).length >= 21) throw new Error("Ambiguous inbound lead identity");
+          const matches = (candidates || []).filter(row => normalizeLimitlessPhone(row.phone) === phone);
+          if (matches.length > 1) throw new Error("Duplicate inbound lead identity");
+          const existing = matches[0];
+          const result = existing
+            ? await admin.from("leads").update({ last_contacted_at: now, updated_at: now }).eq("organization_id", payload.organizationId).eq("id", existing.id)
+            : await admin.from("leads").insert({ organization_id: payload.organizationId, phone, name: payload.customerName || "WhatsApp customer", source: "maia", status: "new", last_contacted_at: now, updated_at: now });
+          if (result.error) throw result.error;
+        } else {
+          const { data: existing, error } = await admin.from("crm_leads").select("id").eq("organization_id", payload.organizationId).eq("customer_id", customerId).maybeSingle();
+          if (error) throw error;
+          const result = existing
+            ? await admin.from("crm_leads").update({ updated_at: now }).eq("organization_id", payload.organizationId).eq("id", existing.id)
+            : await admin.from("crm_leads").insert({ organization_id: payload.organizationId, customer_id: customerId, assigned_agent_id: payload.agentId, source: "maia", stage: "new", updated_at: now });
+          if (result.error) throw result.error;
+        }
+      }
       // Persist only explicitly stated birthday/anniversary dates. The helper
       // scopes every read/write to this tenant and never overwrites an existing date.
       if (payload.customerPhone && customerId && payload.channel === "whatsapp") {
