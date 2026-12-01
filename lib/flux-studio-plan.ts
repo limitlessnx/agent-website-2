@@ -1,5 +1,5 @@
 // Pure import contract shared by the server action and tests.
-const series = new Set(["3AM","LOCKED IN","CEO MODE","FLOW STATE","DEADLINE MODE","MIDNIGHT BUILDER"]);
+const dailySeries = ["LOCKED IN","3AM","CEO MODE","FOCUS MODE","3AM","FLOW STATE","FOCUS MODE"] as const;
 const collections = new Set(["tokyo","study","work","focus","lounge","meditation","rainy","afro"]);
 const angles = ["task","atmosphere","identity","task","atmosphere","task","identity"];
 const durations = new Set([1800,3600,5400,7200,10800]);
@@ -24,7 +24,7 @@ export function normalizeStudioPlan(raw: string) {
     const v=object(value), date=new Date(start.getTime()+i*86400000).toISOString().slice(0,10);
     const id=week+"-"+String(i+1).padStart(2,"0"), title=text(v.title,200);
     const franchise=text(v.series,40), collection=text(v.collection,40), variant=text(v.variant,40);
-    if(v.video_id!==id || v.publish_date!==date || v.angle!==angles[i] || v.publish!==false || !series.has(franchise) || !collections.has(collection) || !["baseline","atmospheric"].includes(variant) || typeof v.duration!=="number" || !durations.has(v.duration) || titles.has(title.toLowerCase())) throw new Error("Invalid or duplicate video");
+    if(v.video_id!==id || v.publish_date!==date || v.angle!==angles[i] || v.publish!==false || franchise!==dailySeries[i] || !collections.has(collection) || !["baseline","atmospheric"].includes(variant) || typeof v.duration!=="number" || !durations.has(v.duration) || titles.has(title.toLowerCase())) throw new Error("Invalid or duplicate video");
     titles.add(title.toLowerCase());
     return {video_id:id,publish_date:date,title,series:franchise,angle:angles[i],duration:v.duration,collection,variant,visual_environment:text(v.visual_environment,2000),thumbnail_text:text(v.thumbnail_text,80),background_image_prompt:text(v.background_image_prompt,4000),motion_direction:text(v.motion_direction,2000),publish:false};
   });
