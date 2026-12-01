@@ -38,7 +38,3 @@ export function useMobileNavigation() {
   if (!context) throw new Error("useMobileNavigation must be used inside MobileNavigationProvider");
   return context;
 }
-
-export function useOptionalMobileNavigation() {
-  return useContext(MobileNavigationContext);
-}

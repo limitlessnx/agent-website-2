@@ -8,6 +8,8 @@ import {
   CreditCard, Database, ExternalLink, Gauge, Globe2, Home, LifeBuoy, LineChart, Megaphone,
   MessageSquareText, Plus, Search, Settings, ShieldCheck, Target, Users, X,
 } from "@/components/admin/ServerIcons";
+import ClientLogoutButton from "@/app/portal/ClientLogoutButton";
+import { realEstateTenantNavigation, type RealEstateNavigationCapabilities } from "@/lib/real-estate-navigation";
 import LogoutButton from "@/components/admin/LogoutButton";
 import FluxknightLogo from "@/components/admin/FluxknightLogo";
 import FluxknightMark from "@/components/admin/FluxknightMark";
@@ -31,6 +33,14 @@ type NavGroup = Omit<AdminNavGroup, "sections"> & { sections: NavSection[] };
 export type TenantNavItem = { id: string; organizationId: string; name: string; status: string };
 
 const ICON_BY_HREF: Record<string, ComponentType<{ size?: number }>> = {
+  "/portal": Home, "/portal/notifications": Activity, "/portal/customers": Building2,
+  "/portal/conversations": MessageSquareText, "/portal/workflows": Activity,
+  "/portal/agents": Bot, "/portal/integrations": Globe2, "/portal/integrations#social": Megaphone,
+  "/portal/campaigns": Megaphone, "/portal/analytics": LineChart, "/portal/billing": CreditCard,
+  "/portal/settings": Settings, "/portal/team": Users, "/portal/support": LifeBuoy,
+  "/portal/real-estate/maia": BrainCircuit, "/portal/real-estate/leo": Bot,
+  "/portal/real-estate/payments": CreditCard, "/portal/real-estate/followups": Activity,
+  "/portal/real-estate/daily-briefs": Activity,
   "/dashboard": Home,
   "/dashboard/control-center": Gauge,
   "/dashboard/lifecycle": Activity,
@@ -87,9 +97,9 @@ function sectionId(groupId: string, section: AdminNavSection, sectionIndex: numb
 
 type ActiveOrganization = { kind: "system" | "tenant"; id: string; name: string };
 
-export default function AdminSidebar({ email, tenants, activeOrganization }: { email: string; tenants: TenantNavItem[]; activeOrganization: ActiveOrganization }) {
+export default function AdminSidebar({ email, tenants, activeOrganization, tenantWorkspace }: { email: string; tenants: TenantNavItem[]; activeOrganization: ActiveOrganization; tenantWorkspace?: { role: string; capabilities: RealEstateNavigationCapabilities; switcher?: React.ReactNode; preview?: boolean } }) {
   const pathname = usePathname();
-  const platformGroups = useMemo<NavGroup[]>(() => getAdminNavGroupsForWorkspace({kind:activeOrganization.kind,id:activeOrganization.id}).map((group) => withIcons(group)), [activeOrganization.kind,activeOrganization.id]);
+  const platformGroups = useMemo<NavGroup[]>(() => (tenantWorkspace ? realEstateTenantNavigation(tenantWorkspace.capabilities) : getAdminNavGroupsForWorkspace({kind:activeOrganization.kind,id:activeOrganization.id})).map((group) => withIcons(group)), [activeOrganization.kind,activeOrganization.id,tenantWorkspace]);
   const activeGroupId = getActiveAdminNavGroup(pathname,platformGroups);
   const [openGroups, setOpenGroups] = useState<string[]>(() => (activeGroupId ? [activeGroupId] : ["overview"]));
   const [openSections, setOpenSections] = useState<string[]>([]);
@@ -153,7 +163,7 @@ export default function AdminSidebar({ email, tenants, activeOrganization }: { e
   ];
 
   async function switchOrganization(kind: "system" | "tenant", id: string, href: string) {
-    if (switching) return;
+    if (switching || tenantWorkspace) return;
     setSwitching(true);
     setSwitchError("");
     try {
@@ -175,14 +185,14 @@ export default function AdminSidebar({ email, tenants, activeOrganization }: { e
 
   return <>
     <button className={`${styles.backdrop} ${mobileOpen ? styles.backdropOpen : ""}`} type="button" aria-label="Close navigation menu" aria-hidden={!mobileOpen} tabIndex={mobileOpen ? 0 : -1} onClick={closeMenu} />
-    <aside ref={sidebarRef} id="admin-mobile-navigation" className={`admin-sidebar ${styles.sidebar} ${mobileOpen ? styles.sidebarOpen : ""}`} aria-label="Admin navigation" aria-modal={mobileOpen ? true : undefined} role={mobileOpen ? "dialog" : undefined} tabIndex={mobileOpen ? -1 : undefined}>
+    <aside ref={sidebarRef} id={tenantWorkspace ? "portal-mobile-navigation" : "admin-mobile-navigation"} className={`admin-sidebar ${styles.sidebar} ${mobileOpen ? styles.sidebarOpen : ""}`} aria-label={tenantWorkspace ? "Workspace navigation" : "Admin navigation"} aria-modal={mobileOpen ? true : undefined} role={mobileOpen ? "dialog" : undefined} tabIndex={mobileOpen ? -1 : undefined}>
       <div className={styles.mobileHeader}>
         <span id="admin-navigation-title" className={styles.mobileMenuTitle}>Navigation</span>
         <button type="button" onClick={closeMenu} aria-label="Close navigation menu"><X size={20} /></button>
       </div>
 
       <div className={styles.brandRow}>
-        <Link href="/dashboard" onClick={closeMenu} className={`admin-brand ${styles.brand} ${extras.brandLockup}`}>
+        <Link href={tenantWorkspace ? "/portal" : "/dashboard"} onClick={closeMenu} className={`admin-brand ${styles.brand} ${extras.brandLockup}`}>
           <FluxknightLogo className={extras.wordmark} />
           <FluxknightMark className={styles.compactLogo} />
           <small>Serve Better. Operate Smarter.</small>
@@ -204,7 +214,7 @@ export default function AdminSidebar({ email, tenants, activeOrganization }: { e
           <span><small>Current workspace</small><strong>{workspaceName}</strong></span>
           <ChevronDown size={15} className={workspaceOpen ? extras.workspaceChevronOpen : extras.workspaceChevron} />
         </button>
-        {workspaceOpen ? <div className={extras.workspaceMenu}>
+        {workspaceOpen && tenantWorkspace ? <div className={extras.workspaceMenu}><div className={extras.workspaceSectionLabel}>Your workspace</div><strong>{workspaceName}</strong>{tenantWorkspace.switcher}<Link href="/portal/settings" onClick={closeMenu}>Workspace settings</Link>{tenantWorkspace.preview ? <Link href="/dashboard/preview/exit">Exit tenant preview</Link> : null}</div> : workspaceOpen ? <div className={extras.workspaceMenu}>
           {switchError ? <p role="alert" className={extras.workspaceEmpty}>{switchError}</p> : null}
           {switching ? <p role="status" className={extras.workspaceEmpty}>Verifying workspace…</p> : null}
           <div className={extras.workspaceSectionLabel}>System Organizations</div>
@@ -268,8 +278,8 @@ export default function AdminSidebar({ email, tenants, activeOrganization }: { e
       </nav>
 
       <div className={`admin-sidebar-footer ${styles.footer}`}>
-        <div className={extras.userCard}><span><Database size={15} /></span><div><strong>Platform Admin</strong><small>{email}</small></div></div>
-        <LogoutButton />
+        <div className={extras.userCard}><span><Database size={15} /></span><div><strong>{tenantWorkspace ? tenantWorkspace.role : "Platform Admin"}</strong><small>{email}</small></div></div>
+        {tenantWorkspace ? (tenantWorkspace.preview ? <Link href="/dashboard/preview/exit">Exit tenant preview</Link> : <ClientLogoutButton/>) : <LogoutButton />}
       </div>
     </aside>
   </>;

@@ -3,8 +3,8 @@ import { createHmac } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 const token=(value:Record<string,unknown>)=>{const payload=Buffer.from(JSON.stringify({...value,issuedAt:Date.parse('2026-11-17T08:00:00Z')})).toString('base64url');return `${payload}.${createHmac('sha256','synthetic-local-test-secret').update(payload).digest('base64url')}`;};
 test('tenant home keeps the reference cards in the same positions',async({browser},info)=>{
- const referenceContext=await browser.newContext({viewport:info.project.use.viewport});
- const tenantContext=await browser.newContext({viewport:info.project.use.viewport});
+ const referenceContext=await browser.newContext({viewport:info.project.use.viewport,isMobile:info.project.use.isMobile,hasTouch:info.project.use.hasTouch});
+ const tenantContext=await browser.newContext({viewport:info.project.use.viewport,isMobile:info.project.use.isMobile,hasTouch:info.project.use.hasTouch});
  for(const context of [referenceContext,tenantContext])await context.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!=='http://127.0.0.1:4860')return route.abort();
@@ -45,12 +45,21 @@ test('tenant home keeps the reference cards in the same positions',async({browse
  const closeLeo=tenant.getByRole('button',{name:'Close Super Leo',exact:true});
  await expect(closeLeo).toBeVisible();expect((await closeLeo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
  await closeLeo.click();await expect(tenantLauncher).toBeFocused();
+ const verifyWorkspacePicker=async()=>{
+ await tenant.getByRole('button',{name:/Current workspace/}).click();
+ await expect(tenant.getByText('System Organizations',{exact:true})).toHaveCount(0);
+ await expect(tenant.getByText('Browse tenant organizations',{exact:true})).toHaveCount(0);
+ await expect(tenant.locator('a[href^="/dashboard"]')).toHaveCount(0);
+ await tenant.getByRole('button',{name:/Current workspace/}).click();
+ };
+ if((info.project.use.viewport?.width||0)>900)await verifyWorkspacePicker();
  await expect(tenant.locator('main a[href^="/dashboard"]')).toHaveCount(0);
  expect(await tenant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
  if((info.project.use.viewport?.width||0)<=900){
   await tenant.getByRole('button',{name:'Open navigation menu',exact:true}).click();
   await expect(tenant.getByRole('dialog',{name:'Workspace navigation'})).toBeVisible();
-  await tenant.getByRole('button',{name:'Close navigation',exact:true}).click();
+  await verifyWorkspacePicker();
+  await tenant.getByRole('dialog',{name:'Workspace navigation'}).getByRole('button',{name:'Close navigation menu',exact:true}).click();
   await expect(tenant.getByRole('dialog',{name:'Workspace navigation'})).toHaveCount(0);
  }
  await mkdir('test-results/real-estate-template/parity',{recursive:true});

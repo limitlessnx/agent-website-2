@@ -61,3 +61,16 @@ test('customer home never includes administrator-only notification audiences',as
  const notice=h.queries.find(q=>q.table==='dashboard_notifications');
  assert.ok(notice.filters.some(f=>f[0]==='in'&&f[1]==='audience'&&JSON.stringify(f[2])==='["customer","both"]'));
 });
+
+test('shared sidebar destinations stay within the tenant portal and respect capabilities',()=>{
+ const paths=load('lib/real-estate-workspace.ts');
+ const navigation=load('lib/real-estate-navigation.ts',{'./real-estate-workspace':paths});
+ const caps={customers:true,conversations:true,systems:true,appointments:true,analytics:true,billing:true,team:true,support:true};
+ const groups=navigation.realEstateTenantNavigation(caps);
+ const items=groups.flatMap(g=>g.sections.flatMap(s=>s.items));
+ assert.ok(items.length>15);assert.ok(items.every(item=>item.href.startsWith('/portal')));
+ assert.equal(items.find(item=>item.href==='/portal').exact,true);
+ const restricted=navigation.realEstateTenantNavigation(Object.fromEntries(Object.keys(caps).map(key=>[key,false])));
+ const destinations=restricted.flatMap(g=>g.sections.flatMap(s=>s.items.map(item=>item.href)));
+ for(const href of ['/portal/billing','/portal/team','/portal/real-estate/payments','/portal/customers'])assert.equal(destinations.includes(href),false);
+});

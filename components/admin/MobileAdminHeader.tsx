@@ -33,7 +33,7 @@ export default function MobileAdminHeader({ workspaceName, surface = "dashboard"
           onClick={openMenu}
           aria-label="Open navigation menu"
           aria-expanded={open}
-          aria-controls="admin-mobile-navigation"
+          aria-controls={surface === "portal" ? "portal-mobile-navigation" : "admin-mobile-navigation"}
         >
           <Menu size={22} aria-hidden="true" />
         </button>
