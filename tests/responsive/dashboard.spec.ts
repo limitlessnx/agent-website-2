@@ -226,8 +226,8 @@ for (const [index, [industry, name]] of tenants.entries()) {
     const response = await page.goto("/portal", { waitUntil: "networkidle" });
     expect(response?.status()).toBe(200);
     expect(new URL(page.url()).pathname).toBe("/portal");
-    await expect(page.locator(".portal-main")).toBeVisible();
-    await expect(page.locator(".portal-topbar")).toContainText(name);
+    await expect(page.locator(industry === "real-estate" ? ".admin-main" : ".portal-main")).toBeVisible();
+    await expect(page.locator(industry === "real-estate" ? ".admin-topbar" : ".portal-topbar")).toContainText(name);
     if (industry === "hotels") {
       await expect(
         page.getByRole("dialog", { name: "Welcome to your hotel workspace" }),

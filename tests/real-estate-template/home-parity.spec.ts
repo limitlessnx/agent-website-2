@@ -25,11 +25,10 @@ test('tenant home keeps the reference cards in the same positions',async({browse
   await page.evaluate(()=>document.fonts.ready);
  }
  const geometry=async(page:typeof tenant)=>page.locator('section[aria-label$="dashboard overview"]').evaluate(root=>{
-  const rect=root.getBoundingClientRect();
   const selectors=['[class*="financeHero"]','[aria-label="Business KPIs"]','nav[aria-label$="quick actions"]'];
   const nodes=selectors.map(selector=>root.querySelector(selector)!);
   for(const text of ['Property Catalog','Opportunity movement','Next appointments','Collection Performance','Upcoming Payments','Needs your attention','Recent Activity'])nodes.push([...root.querySelectorAll('h2')].find(h=>h.textContent===text)!.closest('section')!);
-  return nodes.map(node=>{const r=node.getBoundingClientRect(),style=getComputedStyle(node);return {x:r.x-rect.x,y:r.y-rect.y,width:r.width,height:r.height,radius:style.borderRadius,background:style.backgroundColor};});
+  return nodes.map(node=>{const r=node.getBoundingClientRect(),style=getComputedStyle(node);return {x:r.x,y:r.y,width:r.width,height:r.height,radius:style.borderRadius,background:style.backgroundColor};});
  });
  const actual=await geometry(tenant),expected=await geometry(reference);
  expect(actual).toHaveLength(expected.length);
