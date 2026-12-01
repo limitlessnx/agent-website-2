@@ -226,8 +226,8 @@ for (const [index, [industry, name]] of tenants.entries()) {
     const response = await page.goto("/portal", { waitUntil: "networkidle" });
     expect(response?.status()).toBe(200);
     expect(new URL(page.url()).pathname).toBe("/portal");
-    await expect(page.locator(".portal-main")).toBeVisible();
-    await expect(page.locator(".portal-topbar")).toContainText(name);
+    await expect(page.locator(industry === "real-estate" ? ".admin-main" : ".portal-main")).toBeVisible();
+    await expect(page.locator(industry === "real-estate" ? ".admin-topbar" : ".portal-topbar")).toContainText(name);
     if (industry === "hotels") {
       await expect(
         page.getByRole("dialog", { name: "Welcome to your hotel workspace" }),
@@ -253,21 +253,22 @@ for (const [index, [industry, name]] of tenants.entries()) {
             exact: true,
           })
         : page.getByRole("button", {
-            name: "Open client dashboard navigation",
+            name: industry === "real-estate" ? "Open navigation menu" : "Open client dashboard navigation",
             exact: true,
           });
     if (await open.isVisible()) {
       await open.click();
-      await expect(page.locator(".portal-sidebar")).toHaveClass(/is-open/);
+      await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toBeVisible();
       await page.keyboard.press("Tab");
       expect(
         await page
-          .locator(".portal-sidebar")
+          .getByRole("dialog",{name:"Workspace navigation"})
           .evaluate((el) => el.contains(document.activeElement)),
       ).toBe(true);
       await captureState(page, testInfo, "mobile-navigation");
+      if(industry === "real-estate") await page.getByRole("button",{name:"Security & Settings",exact:true}).click();
       const settings = page
-        .getByRole("navigation", { name: "Client dashboard navigation" })
+        .getByRole("navigation", { name: industry === "real-estate" ? "Dashboard navigation" : "Client dashboard navigation" })
         .getByRole("link", { name: "Settings", exact: true });
       await settings.focus();
       const settingsBox = await settings.boundingBox();
@@ -275,7 +276,7 @@ for (const [index, [industry, name]] of tenants.entries()) {
         page.viewportSize()!.height + 1,
       );
       await page.keyboard.press("Escape");
-      await expect(page.locator(".portal-sidebar")).not.toHaveClass(/is-open/);
+      await expect(page.getByRole("dialog",{name:"Workspace navigation"})).toHaveCount(0);
       await expect(open).toBeFocused();
     }
   });

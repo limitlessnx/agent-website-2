@@ -25,7 +25,7 @@ test("dashboard home conversations and activity are active-organization scoped",
   const conversations = read("app/dashboard/conversations/page.tsx");
   const activity = read("app/dashboard/activity/page.tsx");
   assert.match(home, /resolveAdminOrganizationScope/);
-  assert.match(home, /getOrganizationOperationalSnapshot\(scope\)/);
+  assert.match(home, /getOrganizationOperationalSnapshot\(scope, realEstateWorkspace\)/);
   assert.match(conversations, /getOrganizationConversationCenter\(systemId, scope\.organizationId\)/);
   assert.match(activity, /getOrganizationOperationalSnapshot\(scope\)/);
   assert.doesNotMatch(conversations, /getLeads\(/);

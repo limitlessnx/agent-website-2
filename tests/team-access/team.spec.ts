@@ -65,7 +65,7 @@ for (const [index,industry] of ["general","real-estate","photography-studio","ho
  test(`manager operational overview ${industry}`,async({page},info)=>{
   test.skip(before,"Industry dashboards are protected by existing baseline comparisons.");await setup(page,true,index);
   const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
-  const response=await page.goto("/portal",{waitUntil:"networkidle"});expect(response?.status()).toBe(200);expect(new URL(page.url()).pathname).toBe("/portal");await expect(page.locator(".portal-main")).toBeVisible();
+  const response=await page.goto("/portal",{waitUntil:"networkidle"});expect(response?.status()).toBe(200);expect(new URL(page.url()).pathname).toBe("/portal");await expect(page.locator(industry === "real-estate" ? ".admin-main" : ".portal-main")).toBeVisible();
   if(industry==="hotels"){const skip=page.getByRole("button",{name:"Skip tour",exact:true});if(await skip.isVisible())await skip.click();await expect(page.getByRole("heading",{name:"The hotel overview could not be loaded"})).toHaveCount(0);}
   await fits(page);await screenshot(page,`manager-${industry}`,info.project.use.viewport!.width);expect(errors).toEqual([]);
  });

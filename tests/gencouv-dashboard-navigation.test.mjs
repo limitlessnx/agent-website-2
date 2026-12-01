@@ -20,8 +20,9 @@ test("Gencouv section navigation targets exist", () => {
 
 test("mobile header and navigation route to Gencouv", () => {
   assert.ok(header.includes('pathname.startsWith("/dashboard/gencouv")'));
-  assert.ok(header.includes("const label = isGencouv"));
-  assert.ok(bottom.includes("const navigationItems = gencouv"));
+  assert.match(header, /const label = workspaceName \|\| \(isGencouv/);
+  assert.match(bottom, /const navigationItems = surface === "portal"/);
+  assert.match(bottom, /\] : gencouv/);
   assert.ok(bottom.includes("/dashboard/gencouv#email-inbox"));
   assert.ok(sidebar.includes('id: "gencouv", href: "/dashboard/gencouv"'));
   assert.ok(rail.includes("/dashboard/gencouv#email-inbox"));

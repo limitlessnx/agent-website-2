@@ -55,6 +55,9 @@
     text-decoration: none;
   }
   .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     min-width: 0;
     line-height: 1.3;
   }

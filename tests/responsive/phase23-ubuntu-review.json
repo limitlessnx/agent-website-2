@@ -44,15 +44,15 @@
     "tenant-photography-studio-chromium-430.png": "50d0260e31f3922b232b3dfca87d89f482978d0d713e24f1097de08cd2fc4380",
     "tenant-photography-studio-chromium-768-mobile-navigation.png": "385ad1f81ecfbb7b1b17ad780a436664d9aec7a6ba77e278d9d812f54b98023f",
     "tenant-photography-studio-chromium-768.png": "2d77272b8a83c17c7cc46027c05f8e1b9c58f7d7c5c01ea12df5221fb7c32c0d",
-    "tenant-real-estate-chromium-1024.png": "2dcef1b30e324ecd5ce14a2f1247895abef159625874d697704a315a7b013443",
-    "tenant-real-estate-chromium-1440.png": "163312e14cbcfb5a66472759d83e6900b3e5231274d1ec9bd520f623697cb89a",
-    "tenant-real-estate-chromium-1920.png": "c4885ff43022bd28b7272af8bdee8dfaca59cb1a2a8d499f94edc81e6bd7150c",
-    "tenant-real-estate-chromium-360-mobile-navigation.png": "7acb3224eb60e5daf5503372f77b910b211422e8d3572499694d02112821c917",
-    "tenant-real-estate-chromium-360.png": "dce7e3e09d71300108795f4b36d36767db1ff00539f1593f8df6b1d20fe0fb7f",
-    "tenant-real-estate-chromium-430-mobile-navigation.png": "a08dab8c6dd0b96f77d48fd812b58ccc326a979a5aa1eb85e2bb82f4063769d1",
-    "tenant-real-estate-chromium-430.png": "24c5aeea2c2940a339b8d47fddfb380066374cbb4e47924e0c0cce05db02d366",
-    "tenant-real-estate-chromium-768-mobile-navigation.png": "dfa01374733874b8e2ab9b977437b05aa2ce6324f7dec0527e32d148033750d3",
-    "tenant-real-estate-chromium-768.png": "a78c4e4883206058cb66c0af0ec3e406437be034173af3ffb484deb82cc8abfb"
+    "tenant-real-estate-chromium-1024.png": "dd4a699070fcdd951f9ad1bff295ad14615992842814ccdf7a10b3d06fde3ce7",
+    "tenant-real-estate-chromium-1440.png": "4e2c3de84d64a9892a003ec1cf8ff70d2f39f8044d750ca8c172d007200e3e95",
+    "tenant-real-estate-chromium-1920.png": "dccd9c6c1cf3849772e7cef0e4738ec4b8d024265bd397646e63237ca40771a3",
+    "tenant-real-estate-chromium-360-mobile-navigation.png": "a6f20fdbb074de8891b17a82174ffffd5e52bb16e9a22b32926fbd94dfdd652e",
+    "tenant-real-estate-chromium-360.png": "e45c37e210edf12be725bf980350ed17b2bec44c50fa22a0d38af5ace50c2256",
+    "tenant-real-estate-chromium-430-mobile-navigation.png": "e24300e81173d22306043413deba8e7384f49062dade7a56e3763016273046d9",
+    "tenant-real-estate-chromium-430.png": "e5aafa7754a90ff0080f5af397015e074cd638894482b97dc6208a400e5711a4",
+    "tenant-real-estate-chromium-768-mobile-navigation.png": "e12e0e9e7ad365ca55418145982f26574da01afe4dcaee067bff6ee8971ae7b9",
+    "tenant-real-estate-chromium-768.png": "c9ab74f6d164f9853c34d1c54274b8e29ca203de2e0fffc27e5f9b2b30cbc756"
   },
   "amendments": [
     {
@@ -103,6 +103,25 @@
         "tenant-real-estate-chromium-768-mobile-navigation.png"
       ],
       "rationale": "Inspected all three navigation captures at native resolution. New real estate operations, follow-up and payment links are visible and contained; close control and keyboard focus remain visible. Drawer retains its scrolling container. No other industry references or screenshot comparison thresholds changed."
+    },
+    {
+      "reviewedAt": "2026-12-01T08:19:32.590703+00:00",
+      "reviewer": "Codex implementation review",
+      "runtimeSourceCommit": "904375b9fc61760d31a4e233b02ab03c5d4f9075",
+      "captureRun": "https://github.com/limitlessnx/agent-website-2/actions/runs/46604996676",
+      "candidateArtifact": 15465980808,
+      "scope": [
+        "tenant-real-estate-chromium-1024.png",
+        "tenant-real-estate-chromium-1440.png",
+        "tenant-real-estate-chromium-1920.png",
+        "tenant-real-estate-chromium-360-mobile-navigation.png",
+        "tenant-real-estate-chromium-360.png",
+        "tenant-real-estate-chromium-430-mobile-navigation.png",
+        "tenant-real-estate-chromium-430.png",
+        "tenant-real-estate-chromium-768-mobile-navigation.png",
+        "tenant-real-estate-chromium-768.png"
+      ],
+      "rationale": "Inspected the six real estate homes and three mobile navigation captures at native resolution. The shared reference home, frame, sidebar, workspace selector, mobile navigation and Leo launcher remain contained. Close controls and keyboard focus are visible; unavailable sources stay explicit. All non-real-estate references and comparison thresholds are unchanged. The general desktop candidates include the already released Campaigns link; their existing references were retained."
     }
   ]
 }

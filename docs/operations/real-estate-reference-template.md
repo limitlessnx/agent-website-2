@@ -96,3 +96,28 @@ Production database execution and local mocked browser evidence are distinct.
 Release CI also runs migration-ledger, provisioning, installment, Maia and existing
 real estate regression coverage. Production release status and commit identity
 must be verified separately in Vercel before reporting the application live.
+
+## Dashboard visual parity
+
+Real estate tenant homes and the Limitless Realty home now use the same
+`DashboardHomeExperience`, `RevenueHero` and `DashboardFrame`. There is no separate
+customer-home card layout. The shared renderer receives tenant-specific route
+maps and an explicitly organization-scoped operational snapshot, including
+collections, property media, pipeline, viewing and installment summaries.
+
+The real estate portal also uses the reference mobile header, bottom navigation,
+desktop navigation rail, sidebar renderer and responsive theme layers. Trial and setup controls
+remain available after the dashboard content, so they do not move its cards.
+Other industry shells and their onboarding behavior are preserved.
+
+Customer financial and appointment sources retain separate permission checks.
+Admin-only notification audiences are excluded. Missing connections and denied
+sources remain distinct from configured or successful operation. Social setup
+belongs to each business; the common card does not connect accounts or authorize
+posting.
+
+`tests/real-estate-template/home-parity.spec.ts` compares reference and tenant card
+positions, sizes, corner styles and backgrounds using the same synthetic data at
+all configured desktop/mobile viewports. It also checks tenant navigation links,
+mobile dismissal and overflow. Different business names, records, subscriptions
+and connection states are expected to show different content within that layout.

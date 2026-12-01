@@ -16,9 +16,7 @@ import { getClientPortalSummary, type PortalAgent, type PortalWorkflow, type Por
 import { getActiveFluxSubscription, getFluxWalletSummary } from "@/lib/flux-credits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getIndustryExperience } from "@/lib/industryExperience";
-import { getProperties } from "@/lib/limitless-data";
-import { getCampaignAudienceLeads } from "@/lib/lead-profile-service";
-import OrganizationDashboard from "@/components/portal/OrganizationDashboard";
+import RealEstateTenantHome from "@/components/real-estate/HomePage";
 import PhotographyDashboard from "@/components/portal/PhotographyDashboard";
 import HotelOverviewPage from "@/components/portal/hotel/HotelOverviewPage";
 import { getClientOnboardingProfile, getClientWorkspaceIndustry } from "@/lib/client-workspace-onboarding";
@@ -67,6 +65,7 @@ export default async function ClientPortalPage({ searchParams }: { searchParams?
   }
   const onboarding = await getClientOnboardingProfile(session.organizationId).catch(() => null);
   const selectedIndustry = await getClientWorkspaceIndustry(session.organizationId,onboarding);
+  if (getIndustryExperience(selectedIndustry).slug === "real-estate") return <RealEstateTenantHome/>;
   if (getIndustryExperience(selectedIndustry).slug === "hotels") return <HotelOverviewPage/>;
   const [summary, wallet, subscriptionResult, whatsappStatus, latestEvaluation] = await Promise.all([
     getClientPortalSummary(session.organizationId),
@@ -89,31 +88,6 @@ export default async function ClientPortalPage({ searchParams }: { searchParams?
   const businessName = summary.onboarding?.business_name || session.organizationSlug;
   const experience = getIndustryExperience(selectedIndustry || summary.onboarding?.industry);
   if (experience.slug === "hotels") return <HotelOverviewPage/>;
-  if (experience.name.toLowerCase().includes("real estate") || experience.name.toLowerCase().includes("realty")) {
-    const [properties, leads, appointments] = await Promise.all([
-      getProperties(100, session.organizationId).catch(() => []),
-      getCampaignAudienceLeads(session.organizationId, 250).catch(() => []),
-      (async () => {
-        const { data } = await admin.from("appointments").select("id,title,start_at,status,customer_name,location").eq("organization_id", session.organizationId).order("start_at", { ascending: true }).limit(50);
-        return (data || []) as Array<{ id: string; title: string; start_at: string | null; status: string; customer_name: string | null; location: string | null }>;
-      })().catch(() => []),
-    ]);
-    return <OrganizationDashboard data={{
-      businessName,
-      industryName: experience.name,
-      description: experience.dashboardDescription,
-      planCode: wallet?.planCode || null,
-      fluxCredits: wallet?.balance ?? null,
-      fluxCreditPercentUsed: wallet?.percentUsed ?? 0,
-      properties,
-      leads,
-      appointments,
-      agents: summary.agents,
-      workflows: summary.workflows,
-      runs: summary.runs,
-      whatsappConnected: whatsappStatus?.status === "connected",
-    }} />;
-  }
   if (experience.slug === "photography-studio") {
     const [customers, bookings, bookingMetadata, catalogueCategories, catalogueItems] = await Promise.all([
       admin.from("crm_customers").select("id,full_name,phone,email,status,metadata").eq("organization_id", session.organizationId).order("updated_at", { ascending: false }).limit(250),

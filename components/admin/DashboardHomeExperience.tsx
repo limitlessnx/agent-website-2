@@ -23,6 +23,7 @@ import {
 } from "@/components/admin/ServerIcons";
 import type { LimitlessDashboardData, OrganizationOperationalItem } from "@/lib/admin-organization-data";
 import { formatNaira } from "@/lib/limitless-payments";
+import { realEstateWorkspacePaths, type RealEstateSurface } from "@/lib/real-estate-workspace";
 import styles from "./DashboardHomeExperience.module.css";
 import RevenueHero from "./RevenueHero";
 import XposureStudioOverview from "./XposureStudioOverview";
@@ -59,11 +60,11 @@ function isRecent(value?: string) {
   return Number.isFinite(time) && Date.now() - time < 30 * 24 * 60 * 60 * 1000;
 }
 
-function PropertyCard({ property }: { property: LimitlessDashboardData["properties"]["items"][number] }) {
+function PropertyCard({ property, href }: { property: LimitlessDashboardData["properties"]["items"][number]; href: string }) {
   const status = String(property.status || "active").toLowerCase();
   const badge = property.featured ? "Featured" : isRecent(property.created_at) ? "New" : status === "sold" ? "Sold" : status === "inactive" || status === "draft" ? "Draft" : "Active";
   return (
-    <Link href="/dashboard/limitless/properties" className={styles.propertyCard}>
+    <Link href={href} className={styles.propertyCard}>
       <div className={styles.propertyMedia}>
         {property.imageUrl ? <img src={property.imageUrl} alt={property.title} loading="lazy" /> : <div className={styles.propertyPlaceholder} aria-hidden="true"><Building2 size={26} /></div>}
         <span className={styles.propertyBadge}>{badge}</span>
@@ -109,8 +110,9 @@ function LegacyOrganizationView({ metrics, notices, agents, isGencouv }: { metri
 }
 
 export default function DashboardHomeExperience({
-  name, workspaceName, health, metrics, notices, agents, activity, conversations, limitlessDashboard, xposureDashboard, realEstateWorkspace,
+  name, workspaceName, health, metrics, notices, agents, activity, conversations, limitlessDashboard, xposureDashboard, realEstateWorkspace, surface = "dashboard",
 }: {
+  surface?: RealEstateSurface;
   name: string;
   workspaceName?: string;
   health: "Operational" | "Attention" | "Critical";
@@ -123,6 +125,7 @@ export default function DashboardHomeExperience({
   xposureDashboard?: boolean;
   realEstateWorkspace?: boolean;
 }) {
+  const paths = realEstateWorkspacePaths(surface);
   const healthy = health === "Operational";
   const limitless = limitlessDashboard;
   const maia = agents.find((agent) => agent.name.toLowerCase() === "maia") || agents[0];
@@ -131,12 +134,12 @@ export default function DashboardHomeExperience({
     <section className={styles.home} aria-label={(workspaceName || "Organization") + " dashboard overview"}>
       <header className={styles.hero}>
         <div className={styles.heroCopy}>
-          <span className={styles.eyebrow}>{limitless ? "LIMITLESS REALTY · COMMAND CENTER" : workspaceName ? workspaceName.toUpperCase() + " · COMMAND CENTER" : "COMMAND CENTER"}</span>
+          <span className={styles.eyebrow}>{limitless ? `${(workspaceName || name).toUpperCase()} · COMMAND CENTER` : workspaceName ? workspaceName.toUpperCase() + " · COMMAND CENTER" : "COMMAND CENTER"}</span>
           <h1>{greeting()}, {name} <span aria-hidden="true">👋</span></h1>
           <p>{healthy ? "Here’s what’s happening across your business today." : "Your workspace is active, with a few items that need your attention."}</p>
           <div className={styles.heroStatus}><span className={healthy ? styles.statusDot : styles.statusDotWarning} />{xposureDashboard ? (healthy ? "Workspace data connected" : "Workspace data needs attention") : healthy ? "Workspace data connected" : health}</div>
         </div>
-        {maia ? <Link href={maia.href} className={styles.maiaCard}><span className={styles.maiaAvatar}><Bot size={20} /></span><span><strong>{maia.name}</strong><small>{limitless ? "Limitless Realty assistant · " : ""}{maia.status === "live" ? "Configured" : maia.status}</small></span><ChevronRight size={18} /></Link> : null}
+        {maia ? <Link href={maia.href} className={styles.maiaCard}><span className={styles.maiaAvatar}><Bot size={20} /></span><span><strong>{maia.name}</strong><small>{limitless ? `${workspaceName || name} assistant · ` : ""}{maia.status === "live" ? "Configured" : maia.status}</small></span><ChevronRight size={18} /></Link> : null}
       </header>
 
       {xposureDashboard ? (
@@ -149,35 +152,37 @@ export default function DashboardHomeExperience({
             todayCollected={limitless.financial.todayCollected}
             collected={limitless.financial.collected}
             recentCollectionSeries={limitless.financial.recentCollectionSeries}
+            paymentsHref={paths.payments}
+            available={limitless.financialAvailable !== false}
           />
 
           <section className={styles.kpiGrid} aria-label="Business KPIs">
             {metrics.filter((metric) => metric.icon !== "revenue").map((metric) => {
               const Icon = icons[metric.icon];
-              const href = metric.icon === "conversations" ? "/dashboard/conversations" : metric.icon === "followups" ? "/dashboard/limitless/followups" : metric.icon === "reminders" ? "/dashboard/limitless/payments#reminder-status" : "/dashboard/limitless/leads";
+              const href = metric.icon === "conversations" ? `${paths.conversations}` : metric.icon === "followups" ? paths.followups : metric.icon === "reminders" ? `${paths.payments}#reminder-status` : `${paths.leads}`;
               return <Link href={href} key={metric.label} className={styles.kpiCard}><span className={styles.kpiIcon}><Icon size={16} /></span><strong>{metric.value}</strong><span>{metric.label}</span><small>{metric.detail}</small></Link>;
             })}
           </section>
 
-          <nav className={styles.businessActions} aria-label="Limitless Realty quick actions">
-            <Link href="/dashboard/social"><Megaphone size={16} /><span><strong>Flux Social</strong><small>Research & create posts</small></span></Link>
-            <Link href="/dashboard/limitless/properties"><Plus size={16} /><span><strong>Add Property</strong><small>Manage catalog</small></span></Link>
-            <Link href="/dashboard/limitless/leads"><UserRound size={16} /><span><strong>Add Lead</strong><small>Capture opportunity</small></span></Link>
-            <Link href="/dashboard/limitless/appointments"><CalendarDays size={16} /><span><strong>Schedule Viewing</strong><small>Book a viewing</small></span></Link>
-            <Link href="/dashboard/conversations"><MessageCircle size={16} /><span><strong>Send Message</strong><small>Open conversations</small></span></Link>
-            <Link href="/dashboard/limitless/properties"><FileText size={16} /><span><strong>Create Listing</strong><small>Prepare a listing</small></span></Link>
-            <Link href="/dashboard/limitless/campaigns"><Megaphone size={16} /><span><strong>Run Campaign</strong><small>Reach eligible leads</small></span></Link>
+          <nav className={styles.businessActions} aria-label={`${workspaceName || name} quick actions`}>
+            <Link href={`${paths.social}`}><Megaphone size={16} /><span><strong>Flux Social</strong><small>Research & create posts</small></span></Link>
+            <Link href={`${paths.propertyEditor}`}><Plus size={16} /><span><strong>Add Property</strong><small>Manage catalog</small></span></Link>
+            <Link href={`${paths.leads}`}><UserRound size={16} /><span><strong>Add Lead</strong><small>Capture opportunity</small></span></Link>
+            <Link href={`${paths.inspections}`}><CalendarDays size={16} /><span><strong>Schedule Viewing</strong><small>Book a viewing</small></span></Link>
+            <Link href={`${paths.conversations}`}><MessageCircle size={16} /><span><strong>Send Message</strong><small>Open conversations</small></span></Link>
+            <Link href={`${paths.propertyEditor}`}><FileText size={16} /><span><strong>Create Listing</strong><small>Prepare a listing</small></span></Link>
+            <Link href={`${paths.campaigns}`}><Megaphone size={16} /><span><strong>Run Campaign</strong><small>Reach eligible leads</small></span></Link>
           </nav>
 
           <section className={styles.sectionCard}>
-            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>LIMITLESS REALTY</span><h2>Property Catalog</h2><p>Your active property inventory</p></div><Link href="/dashboard/limitless/properties">View all <ChevronRight size={14} /></Link></header>
+            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>{(workspaceName || name).toUpperCase()}</span><h2>Property Catalog</h2><p>Your active property inventory</p></div><Link href={`${paths.propertyEditor}`}>View all <ChevronRight size={14} /></Link></header>
             <div className={styles.propertySummary}><span><b>{limitless.properties.active}</b> active</span><span><b>{limitless.properties.featured}</b> featured</span><span><b>{limitless.properties.sold}</b> sold</span><span><b>{limitless.properties.draft}</b> draft</span></div>
-            <div className={styles.propertyCarousel}>{limitless.properties.items.map((property) => <PropertyCard property={property} key={property.id} />)}{!limitless.properties.items.length ? <div className={styles.emptyInline}>No properties are currently available in the catalog.</div> : null}</div>
+            <div className={styles.propertyCarousel}>{limitless.properties.items.map((property) => <PropertyCard property={property} href={paths.propertyEditor} key={property.id} />)}{!limitless.properties.items.length ? <div className={styles.emptyInline}>No properties are currently available in the catalog.</div> : null}</div>
           </section>
 
           <div className={styles.twoColumn}>
             <section className={styles.compactCard}>
-              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>LEAD PIPELINE</span><h2>Opportunity movement</h2></div><Link href="/dashboard/limitless/leads">See all <ChevronRight size={14} /></Link></header>
+              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>LEAD PIPELINE</span><h2>Opportunity movement</h2></div><Link href={`${paths.leads}`}>See all <ChevronRight size={14} /></Link></header>
               <div className={styles.pipelineGrid}>
                 {["New Enquiries", "Qualified", "Viewing Scheduled", "Negotiation"].map((stage) => {
                   const stageItems = activity.filter((item) => {
@@ -189,10 +194,10 @@ export default function DashboardHomeExperience({
               </div>
             </section>
             <section className={styles.compactCard}>
-              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>UPCOMING VIEWINGS</span><h2>Next appointments</h2></div><Link href="/dashboard/limitless/appointments">See all <ChevronRight size={14} /></Link></header>
+              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>UPCOMING VIEWINGS</span><h2>Next appointments</h2></div><Link href={`${paths.inspections}`}>See all <ChevronRight size={14} /></Link></header>
               <div className={styles.paymentList}>
-                {limitless.upcomingViewings.map((viewing) => <Link href="/dashboard/limitless/appointments" className={styles.paymentRow} key={viewing.id}><span className={styles.paymentAvatar}><CalendarDays size={16} /></span><span className={styles.paymentCopy}><strong>{viewing.title}</strong><small>{viewing.startAt ? new Date(viewing.startAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : "Time pending"}{viewing.customerName ? ` · ${viewing.customerName}` : ""}</small></span><b>{viewing.status.replaceAll("_", " ")}</b><ChevronRight size={15} /></Link>)}
-                {!limitless.upcomingViewings.length ? <div className={styles.emptyInline}>No upcoming viewings are recorded.</div> : null}
+                {limitless.upcomingViewings.map((viewing) => <Link href={`${paths.inspections}`} className={styles.paymentRow} key={viewing.id}><span className={styles.paymentAvatar}><CalendarDays size={16} /></span><span className={styles.paymentCopy}><strong>{viewing.title}</strong><small>{viewing.startAt ? new Date(viewing.startAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : "Time pending"}{viewing.customerName ? ` · ${viewing.customerName}` : ""}</small></span><b>{viewing.status.replaceAll("_", " ")}</b><ChevronRight size={15} /></Link>)}
+                {!limitless.upcomingViewings.length ? <div className={styles.emptyInline}>{limitless.appointmentsAvailable === false ? "Viewing records unavailable for this role or connection." : "No upcoming viewings are recorded."}</div> : null}
               </div>
             </section>
           </div>
@@ -201,16 +206,16 @@ export default function DashboardHomeExperience({
             <section className={styles.compactCard}>
               <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>COLLECTIONS</span><h2>Collection Performance</h2></div><span className={styles.periodLabel}>Recorded plans</span></header>
               <div className={styles.collectionBody}>
-                <div className={styles.donut} style={{ background: `conic-gradient(var(--fk-success) ${Math.min(100, limitless.financial.collectionRate)}%, var(--fk-brand) 0)` }}><strong>{limitless.financial.collectionRate}%</strong><span>Collection rate</span></div>
-                <div className={styles.collectionLegend}><span><i className={styles.greenDot} />Collected <b>{formatNaira(limitless.financial.collected)}</b></span><span><i className={styles.purpleDot} />Outstanding <b>{formatNaira(limitless.financial.outstanding)}</b></span><span><i className={styles.redDot} />Overdue <b>{formatNaira(limitless.financial.overdue)}</b></span></div>
+                <div className={styles.donut} style={{ background: `conic-gradient(var(--fk-success) ${Math.min(100, limitless.financial.collectionRate)}%, var(--fk-brand) 0)` }}><strong>{limitless.financialAvailable === false ? "—" : `${limitless.financial.collectionRate}%`}</strong><span>Collection rate</span></div>
+                <div className={styles.collectionLegend}><span><i className={styles.greenDot} />Collected <b>{limitless.financialAvailable === false ? "—" : formatNaira(limitless.financial.collected)}</b></span><span><i className={styles.purpleDot} />Outstanding <b>{limitless.financialAvailable === false ? "—" : formatNaira(limitless.financial.outstanding)}</b></span><span><i className={styles.redDot} />Overdue <b>{limitless.financialAvailable === false ? "—" : formatNaira(limitless.financial.overdue)}</b></span></div>
               </div>
             </section>
 
             <section className={styles.compactCard}>
-              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>PAYMENTS</span><h2>Upcoming Payments</h2></div><Link href="/dashboard/limitless/payments/installments">View all <ChevronRight size={14} /></Link></header>
+              <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>PAYMENTS</span><h2>Upcoming Payments</h2></div><Link href={`${paths.payments}/installments`}>View all <ChevronRight size={14} /></Link></header>
               <div className={styles.paymentList}>
-                {limitless.upcomingPayments.map((payment) => <Link href="/dashboard/limitless/payments/installments" className={styles.paymentRow} key={payment.id}><span className={styles.paymentAvatar}><CircleDollarSign size={16} /></span><span className={styles.paymentCopy}><strong>{payment.clientName}</strong><small>{payment.propertyTitle} · {shortDate(payment.dueDate)}</small></span><b>{formatNaira(payment.amount)}</b><ChevronRight size={15} /></Link>)}
-                {!limitless.upcomingPayments.length ? <div className={styles.emptyInline}>No upcoming installment payments are recorded.</div> : null}
+                {limitless.upcomingPayments.map((payment) => <Link href={`${paths.payments}/installments`} className={styles.paymentRow} key={payment.id}><span className={styles.paymentAvatar}><CircleDollarSign size={16} /></span><span className={styles.paymentCopy}><strong>{payment.clientName}</strong><small>{payment.propertyTitle} · {shortDate(payment.dueDate)}</small></span><b>{formatNaira(payment.amount)}</b><ChevronRight size={15} /></Link>)}
+                {!limitless.upcomingPayments.length ? <div className={styles.emptyInline}>{limitless.financialAvailable === false ? "Financial records unavailable for this role or connection." : "No upcoming installment payments are recorded."}</div> : null}
               </div>
             </section>
           </div>
@@ -224,7 +229,7 @@ export default function DashboardHomeExperience({
           </section>
 
           <section className={styles.sectionCard}>
-            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>ACTIVITY</span><h2>Recent Activity</h2><p>Latest persisted business activity from this workspace.</p></div><Link href="/dashboard/activity">View all <ChevronRight size={14} /></Link></header>
+            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>ACTIVITY</span><h2>Recent Activity</h2><p>Latest persisted business activity from this workspace.</p></div><Link href={`${paths.activity}`}>View all <ChevronRight size={14} /></Link></header>
             <div className={styles.activityList}>
               {activity.slice(0, 5).map((item) => <Link href={item.href} className={styles.activityRow} key={item.id}><span className={styles.activityIcon}><MessageSquareText size={15} /></span><span><strong>{item.title}</strong><small>{item.meta}</small></span><em>{item.label}</em></Link>)}
               {!activity.length ? <div className={styles.emptyInline}>No recent activity is available.</div> : null}
@@ -232,7 +237,7 @@ export default function DashboardHomeExperience({
           </section>
         </>
       ) : <LegacyOrganizationView metrics={metrics} notices={notices} agents={agents} isGencouv={/gencouv/i.test(workspaceName || name)} />}
-      {limitless && agents.filter(agent=>agent.name==="Flux Social").map(agent=><section key={agent.name} className={styles.sectionCard} aria-label="Limitless Realty Flux Social"><header className={styles.sectionHeader} style={{flexWrap:"wrap"}}><div style={{minWidth:0,flex:"1 1 220px"}}><span className={styles.sectionKicker}>CONTENT WORKSPACE</span><h2>Flux Social</h2><p>{agent.role} · {agent.note}</p></div><Link href={agent.href} style={{flexShrink:0,minHeight:44}}>Open content studio <ChevronRight size={14}/></Link></header><div className={styles.agentMetrics}>{agent.metrics.map(metric=><div key={metric.label}><strong>{metric.value}</strong><span>{metric.label}</span></div>)}</div></section>)}
+      {limitless && agents.filter(agent=>agent.name==="Flux Social").map(agent=><section key={agent.name} className={styles.sectionCard} aria-label={`${workspaceName || name} Flux Social`}><header className={styles.sectionHeader} style={{flexWrap:"wrap"}}><div style={{minWidth:0,flex:"1 1 220px"}}><span className={styles.sectionKicker}>CONTENT WORKSPACE</span><h2>Flux Social</h2><p>{agent.role} · {agent.note}</p></div><Link href={agent.href} style={{flexShrink:0,minHeight:44}}>Open content studio <ChevronRight size={14}/></Link></header><div className={styles.agentMetrics}>{agent.metrics.map(metric=><div key={metric.label}><strong>{metric.value}</strong><span>{metric.label}</span></div>)}</div></section>)}
       {realEstateWorkspace && !xposureDashboard && !limitless ? <section className={styles.sectionCard} aria-label="Real estate management">
         <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>REAL ESTATE OPERATIONS</span><h2>Estate Catalog & Operations</h2><p>Tenant-scoped listings, viewing requests, human handover, Leo approvals and delivery status.</p></div><Link href="/dashboard/real-estate">Open operations hub <ChevronRight size={14} /></Link></header>
         <div className={styles.businessActions}>

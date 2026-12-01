@@ -19,11 +19,16 @@ const items = [
   { href: "/dashboard/activity", label: "Activity", icon: Activity },
 ];
 
-export default function MobileBottomNav() {
+export default function MobileBottomNav({ surface = "dashboard" }: { surface?: "dashboard" | "portal" } = {}) {
   const pathname = usePathname();
   const { open, openMenu } = useMobileNavigation();
   const gencouv = pathname.startsWith("/dashboard/gencouv");
-  const navigationItems = gencouv
+  const navigationItems = surface === "portal" ? [
+    { href: "/portal", label: "Home", icon: Home, exact: true },
+    { href: "/portal/agents", label: "Agents", icon: Bot },
+    { href: "/portal/conversations", label: "Inbox", icon: MessageSquareText },
+    { href: "/portal/real-estate/daily-briefs", label: "Activity", icon: Activity },
+  ] : gencouv
     ? [
         { href: "/dashboard/gencouv", label: "Home", icon: Home, exact: true },
         { href: "/dashboard/gencouv#lead-contacts", label: "Leads", icon: Bot },
@@ -71,7 +76,7 @@ export default function MobileBottomNav() {
         className={open ? styles.active : ""}
         aria-label="Open full navigation menu"
         aria-expanded={open}
-        aria-controls="admin-mobile-navigation"
+        aria-controls={surface === "portal" ? "portal-mobile-navigation" : "admin-mobile-navigation"}
       >
         <Menu size={18} aria-hidden="true" />
         <span>Menu</span>

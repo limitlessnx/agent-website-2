@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, BarChart2, BrainCircuit, Home, Megaphone, MessageCircle, Settings, Users, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import { realEstateWorkspacePaths, type RealEstateSurface } from "@/lib/real-estate-workspace";
 import styles from "@/components/admin/WorkspaceRail.module.css";
 
 type Item = { href: string; label: string; Icon: typeof Activity };
@@ -68,7 +69,7 @@ function active(pathname: string, href: string) {
 
 type ActiveOrganization = { kind: "system" | "tenant"; id: string; name: string };
 
-export default function WorkspaceRail({ activeOrganization }: { activeOrganization: ActiveOrganization }) {
+export default function WorkspaceRail({ activeOrganization, surface = "dashboard" }: { activeOrganization: ActiveOrganization; surface?: RealEstateSurface }) {
   const pathname = usePathname();
   const [desktop, setDesktop] = useState(false);
 
@@ -86,7 +87,9 @@ export default function WorkspaceRail({ activeOrganization }: { activeOrganizati
   const isLimitless = activeOrganization.kind === "system" && activeOrganization.id === "limitless-realty";
   const isGencouv = activeOrganization.kind === "system" && activeOrganization.id === "gencouv";
   const isFluxknight = activeOrganization.kind === "system" && activeOrganization.id === "fluxknight";
-  const items = activeOrganization.kind === "tenant"
+  const paths = realEstateWorkspacePaths(surface);
+  const portalRoutes: Record<string,string> = { "/dashboard": paths.home, "/dashboard/limitless/leads": paths.leads, "/dashboard/conversations": paths.conversations, "/dashboard/activity": paths.activity, "/dashboard/limitless/properties": paths.propertyEditor, "/dashboard/limitless/agentic": paths.maia, "/dashboard/social": paths.social, "/dashboard/workflows": "/portal/workflows", "/dashboard/limitless/payments": paths.payments };
+  const items = surface === "portal" ? limitless.map(item => ({ ...item, href: portalRoutes[item.href] })) : activeOrganization.kind === "tenant"
     ? tenantItems(activeOrganization.id)
     : isLimitless
       ? limitless

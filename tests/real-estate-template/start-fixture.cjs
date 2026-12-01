@@ -64,6 +64,7 @@ const server = http.createServer((request, response) => {
     if(!progressProfiles.has(user))progressProfiles.set(user,{...result[0],status:"in_progress",current_step:1,business_description:"",business_goals:[],ai_requirements:"",business_knowledge:{faqs:"Existing saved FAQ"},whatsapp_preferences:{connection_path:"already_have_whatsapp_business",preferred_number:"synthetic-number"},channels:["WhatsApp"],existing_tools:["Existing CRM"],updated_at:"2026-11-17T08:00:00.000Z"});
     result=[progressProfiles.get(user)];
   }
+  if (table === "whatsapp_twilio_bindings" && user === "qa-parity") result = [{organization_id:orgId,status:"connected"}];
   if (table === "organization_memberships") result = [{id:"qa-membership",organization_id:orgId,user_id:user,status:"active",organizations:{slug:`qa-${industries[index]}`,status:"active"},membership_roles:[{roles:{id:"qa-role",organization_id:orgId,slug:mode==="viewer"||mode==="free-manager"?"manager":"owner",role_permissions:(mode==="viewer"?["customers.view"]:permissions).map(key=>({permissions:{key}}))}}]}];
   if (table === "organization_systems" && mode === "missing") result=[];
   if (table === "organization_systems" && mode === "paused") result=[{status:"paused",system_catalog:{slug:"appointment-system"}}];

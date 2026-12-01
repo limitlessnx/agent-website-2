@@ -7,22 +7,22 @@ import { Bell, Menu } from "@/components/admin/ServerIcons";
 import { useMobileNavigation } from "@/components/admin/MobileNavigationContext";
 import styles from "./MobileAdminHeader.module.css";
 
-export default function MobileAdminHeader() {
+export default function MobileAdminHeader({ workspaceName, surface = "dashboard" }: { workspaceName?: string; surface?: "dashboard" | "portal" } = {}) {
   const { open, openMenu } = useMobileNavigation();
   const pathname = usePathname();
   const isGencouv = pathname.startsWith("/dashboard/gencouv");
   const isLimitless = pathname.startsWith("/dashboard/limitless");
-  const label = isGencouv
+  const label = workspaceName || (isGencouv
     ? "GENCOUV"
     : isLimitless
       ? "LIMITLESS REALTY"
-      : "FLUXKNIGHT";
-  const homeHref = isGencouv
+      : "FLUXKNIGHT");
+  const homeHref = surface === "portal" ? "/portal" : isGencouv
     ? "/dashboard/gencouv"
     : isLimitless
       ? "/dashboard/limitless/leads"
       : "/dashboard";
-  const mark = isGencouv ? "G" : isLimitless ? "L" : "F";
+  const mark = workspaceName ? workspaceName[0].toUpperCase() : isGencouv ? "G" : isLimitless ? "L" : "F";
 
   return (
     <header className={styles.header} aria-label={`${label} mobile header`}>
@@ -33,7 +33,7 @@ export default function MobileAdminHeader() {
           onClick={openMenu}
           aria-label="Open navigation menu"
           aria-expanded={open}
-          aria-controls="admin-mobile-navigation"
+          aria-controls={surface === "portal" ? "portal-mobile-navigation" : "admin-mobile-navigation"}
         >
           <Menu size={22} aria-hidden="true" />
         </button>
@@ -42,7 +42,7 @@ export default function MobileAdminHeader() {
           className={styles.logo}
           aria-label={`${label} home`}
         >
-          {isGencouv || isLimitless ? (
+          {workspaceName || isGencouv || isLimitless ? (
             <>
               <span className={styles.logoMark}>{mark}</span>
               <span className={styles.label}>{label}</span>
@@ -54,14 +54,14 @@ export default function MobileAdminHeader() {
       </div>
       <div className={styles.actions}>
         <Link
-          href="/dashboard/notifications"
+          href={surface === "portal" ? "/portal/notifications" : "/dashboard/notifications"}
           className={styles.iconButton}
           aria-label="Open notifications"
         >
           <Bell size={18} />
         </Link>
         <Link
-          href="/dashboard/settings"
+          href={surface === "portal" ? "/portal/settings" : "/dashboard/settings"}
           className={styles.avatar}
           aria-label="Open account settings"
         >

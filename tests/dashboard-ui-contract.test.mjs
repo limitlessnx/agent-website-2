@@ -5,18 +5,22 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(path, "utf8");
 
 test("dashboard stays locked to the primary Fluxknight theme", () => {
+  const frame = read("components/admin/DashboardFrame.tsx");
   const shell = read("components/admin/AdminShell.tsx");
+  assert.match(shell, /<DashboardFrame>/);
   const fidelity = read("components/admin/DashboardReferenceFidelity.module.css");
-  assert.match(shell, /data-dashboard-theme="dark"/);
+  assert.match(frame, /data-dashboard-theme="dark"/);
   assert.doesNotMatch(shell, /ThemeToggle|themeBootScript|localStorage|prefers-color-scheme/);
   assert.doesNotMatch(fidelity, /data-dashboard-theme="light"/);
   assert.doesNotMatch(fidelity, /--fk-canvas:#F6F7FF/);
 });
 
 test("dashboard shell keeps reference-fidelity and responsive layers active", () => {
+  const frame = read("components/admin/DashboardFrame.tsx");
   const shell = read("components/admin/AdminShell.tsx");
-  assert.match(shell, /DashboardReferenceFidelity\.module\.css/);
-  assert.match(shell, /referenceFidelity\.referenceFidelity/);
+  assert.match(shell, /<DashboardFrame>/);
+  assert.match(frame, /DashboardReferenceFidelity\.module\.css/);
+  assert.match(frame, /reference\.referenceFidelity/);
   assert.match(shell, /MobileBottomNav/);
   assert.match(shell, /MobileAdminHeader/);
 });
@@ -56,7 +60,7 @@ test("dashboard home uses organization-scoped live operating inputs and does not
   const data = read("lib/admin-organization-data.ts");
   const home = read("components/admin/DashboardHomeExperience.tsx");
   assert.match(page, /resolveAdminOrganizationScope/);
-  assert.match(page, /getOrganizationOperationalSnapshot\(scope\)/);
+  assert.match(page, /getOrganizationOperationalSnapshot\(scope, realEstateWorkspace\)/);
   assert.match(page, /metrics=\{snapshot\.metrics\}/);
   assert.match(page, /notices=\{snapshot\.notices\}/);
   assert.match(page, /agents=\{snapshot\.agents\}/);
