@@ -106,7 +106,7 @@ maps and an explicitly organization-scoped operational snapshot, including
 collections, property media, pipeline, viewing and installment summaries.
 
 The real estate portal also uses the reference mobile header, bottom navigation,
-desktop navigation rail and responsive theme layers. Trial and setup controls
+desktop navigation rail, sidebar renderer and responsive theme layers. Trial and setup controls
 remain available after the dashboard content, so they do not move its cards.
 Other industry shells and their onboarding behavior are preserved.
 
