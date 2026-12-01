@@ -12,7 +12,7 @@ create table public.flux_studio_productions (
  id uuid not null default gen_random_uuid(),
  external_id text not null check(length(external_id) between 1 and 160),
  title text not null check(length(title) between 1 and 200),
- series text not null check(series in ('3AM','LOCKED IN','CEO MODE','FLOW STATE','DEADLINE MODE','MIDNIGHT BUILDER')),
+ series text not null check(series in ('3AM','LOCKED IN','CEO MODE','FLOW STATE','FOCUS MODE')),
  release_date date not null,
  duration_seconds integer not null check(duration_seconds in (1800,3600,5400,7200,10800)),
  status text not null default 'planned' check(status in ('planned','queued','rendering','review','approved','held')),
