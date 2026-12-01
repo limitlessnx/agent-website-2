@@ -49,7 +49,7 @@ begin
   if (v->>'video_id') is distinct from (w::text||'-'||lpad((i+1)::text,2,'0')) or (v->>'publish_date')::date is distinct from w+i or (v->>'angle') is distinct from expected[i+1] or (v->'publish') is distinct from 'false'::jsonb
   or coalesce(v->>'collection','') not in ('tokyo','study','work','focus','lounge','meditation','rainy','afro')
   or coalesce(v->>'variant','') not in ('baseline','atmospheric')
-  or coalesce(v->>'series','') not in ('3AM','LOCKED IN','CEO MODE','FLOW STATE','DEADLINE MODE','MIDNIGHT BUILDER')
+  or (v->>'series') is distinct from (array['LOCKED IN','3AM','CEO MODE','FOCUS MODE','3AM','FLOW STATE','FOCUS MODE'])[i+1]
   or coalesce((v->>'duration')::integer,0) not in (1800,3600,5400,7200,10800)
   or coalesce(length(trim(v->>'title')),0) not between 1 and 200
   then raise exception 'Invalid video at index %',i; end if;
