@@ -21,6 +21,7 @@ import { NavigationItem } from "@/components/ui/DashboardPrimitives";
 import FluxLogo from "@/components/FluxLogo";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useDialogFocusTrap } from "@/components/admin/useDialogFocusTrap";
+import { useOptionalMobileNavigation } from "@/components/admin/MobileNavigationContext";
 import HotelBottomNav from "@/components/portal/hotel/HotelBottomNav";
 import type { IndustryExperience } from "@/lib/industryExperience";
 
@@ -41,7 +42,9 @@ export default function PortalSidebar({
   capabilities,
   unreadNotifications = 0,
   experience,
+  referenceNavigation = false,
 }: {
+  referenceNavigation?:boolean;
   organization:string;
   role:string;
   capabilities:PortalNavCapabilities;
@@ -49,20 +52,23 @@ export default function PortalSidebar({
   experience: IndustryExperience;
 }) {
   const pathname=usePathname();
-  const [open,setOpen]=useState(false);
+  const [localOpen,setLocalOpen]=useState(false);
+  const sharedNavigation=useOptionalMobileNavigation();
+  const open=referenceNavigation?Boolean(sharedNavigation?.open):localOpen;
+  const setOpen=useCallback((value:boolean)=>{if(referenceNavigation){if(value)sharedNavigation?.openMenu();else sharedNavigation?.closeMenu();}else setLocalOpen(value);},[referenceNavigation,sharedNavigation]);
   const active=(href:string,exact=false)=>exact?pathname===href:pathname===href||pathname.startsWith(`${href}/`);
-  const close=useCallback(()=>setOpen(false),[]);
+  const close=useCallback(()=>setOpen(false),[setOpen]);
   const sidebarRef=useRef<HTMLElement>(null);
   useDialogFocusTrap(open,sidebarRef,close);
   useEffect(()=>{
-    const media=window.matchMedia("(max-width:820px)");
+    const media=window.matchMedia(referenceNavigation?"(max-width:900px)":"(max-width:820px)");
     const sync=()=>{
       if(sidebarRef.current) sidebarRef.current.inert=media.matches&&!open;
       if(!media.matches) close();
     };
     sync();media.addEventListener("change",sync);
     return ()=>media.removeEventListener("change",sync);
-  },[open,close]);
+  },[open,close,referenceNavigation]);
   useEffect(()=>{
     if(!open)return;
     const previous=document.body.style.overflow;
@@ -71,7 +77,7 @@ export default function PortalSidebar({
   },[open]);
 
   return <>
-    <button className="portal-mobile-toggle" type="button" onClick={()=>setOpen(true)} aria-label="Open client dashboard navigation" aria-expanded={open} aria-controls="portal-mobile-navigation"><Menu size={21}/></button>
+    {!referenceNavigation?<button className="portal-mobile-toggle" type="button" onClick={()=>setOpen(true)} aria-label="Open client dashboard navigation" aria-expanded={open} aria-controls="portal-mobile-navigation"><Menu size={21}/></button>:null}
     {open?<button className="portal-backdrop" type="button" onClick={close} aria-label="Close client dashboard navigation"/>:null}
     <aside ref={sidebarRef} id="portal-mobile-navigation" className={`portal-sidebar ${open?"is-open":""}`} aria-label="Workspace navigation" role={open?"dialog":undefined} aria-modal={open?true:undefined} tabIndex={open?-1:undefined}>
       <div className="portal-mobile-head"><button type="button" onClick={close} aria-label="Close navigation"><X size={20}/></button></div>

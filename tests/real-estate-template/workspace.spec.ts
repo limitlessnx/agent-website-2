@@ -14,7 +14,7 @@ test('new real estate owner can navigate the shared suite on this viewport',asyn
   return route.continue();
  });
  for(const [path,heading] of [
-  ['/portal','Welcome back'],
+  ['/portal','Good morning'],
   ['/portal/real-estate','Real-estate operations'],
   ['/portal/real-estate/estates','Estate Catalog'],
   ['/portal/real-estate/property-editor','Property Catalog'],

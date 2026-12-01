@@ -1,0 +1,52 @@
+import { test, expect } from '@playwright/test';
+import { createHmac } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+const token=(value:Record<string,unknown>)=>{const payload=Buffer.from(JSON.stringify({...value,issuedAt:Date.parse('2026-11-17T08:00:00Z')})).toString('base64url');return `${payload}.${createHmac('sha256','synthetic-local-test-secret').update(payload).digest('base64url')}`;};
+test('tenant home keeps the reference cards in the same positions',async({browser},info)=>{
+ const referenceContext=await browser.newContext({viewport:info.project.use.viewport});
+ const tenantContext=await browser.newContext({viewport:info.project.use.viewport});
+ for(const context of [referenceContext,tenantContext])await context.route('**/*',route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin!=='http://127.0.0.1:4860')return route.abort();
+  if(req.method()==='POST'&&url.pathname==='/api/client-onboarding/events')return route.fulfill({json:{ok:true}});
+  return ['GET','HEAD'].includes(req.method())?route.continue():route.abort();
+ });
+ await referenceContext.addCookies([
+  {name:'limitless_admin_session',value:token({email:'admin@example.test',name:'Synthetic Admin'}),url:'http://127.0.0.1:4860'},
+  {name:'fluxknight_admin_organization',value:'system:limitless-realty',url:'http://127.0.0.1:4860'},
+ ]);
+ await tenantContext.addCookies([{name:'fluxknight_client_session',value:token({userId:'qa-parity',email:'owner@example.test',organizationId:'10000000-0000-4000-8000-000000000001',organizationSlug:'qa-real-estate',membershipId:'qa-membership',role:'owner'}),url:'http://127.0.0.1:4860'}]);
+ const reference=await referenceContext.newPage(),tenant=await tenantContext.newPage();
+ await reference.goto('http://127.0.0.1:4860/dashboard',{waitUntil:'networkidle'});
+ await tenant.goto('http://127.0.0.1:4860/portal',{waitUntil:'networkidle'});
+ for(const page of [reference,tenant]){
+  await expect(page.getByRole('heading',{name:'Property Catalog',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Collection Performance',exact:true})).toBeVisible();
+  await page.evaluate(()=>document.fonts.ready);
+ }
+ const geometry=async(page:typeof tenant)=>page.locator('section[aria-label$="dashboard overview"]').evaluate(root=>{
+  const rect=root.getBoundingClientRect();
+  const selectors=['[class*="financeHero"]','[aria-label="Business KPIs"]','nav[aria-label$="quick actions"]'];
+  const nodes=selectors.map(selector=>root.querySelector(selector)!);
+  for(const text of ['Property Catalog','Opportunity movement','Next appointments','Collection Performance','Upcoming Payments','Needs your attention','Recent Activity'])nodes.push([...root.querySelectorAll('h2')].find(h=>h.textContent===text)!.closest('section')!);
+  return nodes.map(node=>{const r=node.getBoundingClientRect(),style=getComputedStyle(node);return {x:r.x-rect.x,y:r.y-rect.y,width:r.width,height:r.height,radius:style.borderRadius,background:style.backgroundColor};});
+ });
+ const actual=await geometry(tenant),expected=await geometry(reference);
+ expect(actual).toHaveLength(expected.length);
+ for(let i=0;i<expected.length;i++){
+  for(const key of ['x','y','width','height'] as const)expect(Math.abs(actual[i][key]-expected[i][key]),`card ${i}: ${key}`).toBeLessThanOrEqual(1);
+  expect(actual[i].radius).toBe(expected[i].radius);expect(actual[i].background).toBe(expected[i].background);
+ }
+ await expect(tenant.locator('main a[href^="/dashboard"]')).toHaveCount(0);
+ expect(await tenant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+ if((info.project.use.viewport?.width||0)<=900){
+  await tenant.getByRole('button',{name:'Open navigation menu',exact:true}).click();
+  await expect(tenant.getByRole('dialog',{name:'Workspace navigation'})).toBeVisible();
+  await tenant.getByRole('button',{name:'Close navigation',exact:true}).click();
+  await expect(tenant.getByRole('dialog',{name:'Workspace navigation'})).toHaveCount(0);
+ }
+ await mkdir('test-results/real-estate-template/parity',{recursive:true});
+ await reference.locator('section[aria-label$="dashboard overview"]').screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-reference.png`});
+ await tenant.locator('section[aria-label$="dashboard overview"]').screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-tenant.png`});
+ await referenceContext.close();await tenantContext.close();
+});

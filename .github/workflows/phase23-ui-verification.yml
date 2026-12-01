@@ -16,6 +16,11 @@ on:
       - "package.json"
       - ".github/workflows/phase23-ui-verification.yml"
   workflow_dispatch:
+    inputs:
+      capture_ubuntu_candidates:
+        description: Capture unapproved Ubuntu images before mandatory comparisons
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -40,7 +45,7 @@ jobs:
       - name: Capture Ubuntu review candidates when references are absent
         if: matrix.suite == 'visual'
         run: |
-          if [ ! -f tests/responsive/phase23-ubuntu-review.json ]; then
+          if [ ! -f tests/responsive/phase23-ubuntu-review.json ] || [ "${{ inputs.capture_ubuntu_candidates }}" = "true" ]; then
             FLUX_VISUAL_PLATFORM=ubuntu-26.04 FLUX_CAPTURE_REVIEW_BASELINES=1 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(node -p 'require("@playwright/test").chromium.executablePath()')" npm run test:visual -- --grep "tenant "
           fi
       - name: Preserve unapproved Ubuntu candidates separately

@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminOrganizationScope } from "@/lib/admin-organization-scope";
 import { getWorkflowRegistrySummary } from "@/lib/workflow-registry";
-import { getProperties, LIMITLESS_REALTY_ORGANIZATION_ID, type PropertyRecord } from "@/lib/limitless-data";
+import { getProperties, type PropertyRecord } from "@/lib/limitless-data";
 import { isRealtySocialBrand } from "@/lib/social-real-estate-policy";
 import { getLeadFollowupStates } from "@/lib/lead-followup-state";
 import { getInstallmentReminderCounts } from "@/lib/installment-reminder-counts";
@@ -65,6 +65,8 @@ export type LimitlessUpcomingViewing = {
 };
 
 export type LimitlessDashboardData = {
+  financialAvailable?: boolean;
+  appointmentsAvailable?: boolean;
   financial: {
     collected: number;
     yearCollected: number;
@@ -113,12 +115,14 @@ function detailsValue(value: unknown, key: string) {
   return text((value as Record<string, unknown>)[key]);
 }
 
-async function notificationNotices(organizationId: string) {
+async function notificationNotices(organizationId: string, customerAudience = false) {
   const admin = createAdminClient();
-  const { data } = await admin
+  const query = admin
     .from("dashboard_notifications")
     .select("id,title,message,severity,action_href,last_seen_at")
-    .eq("organization_id", organizationId)
+    .eq("organization_id", organizationId);
+  if (customerAudience) query.in("audience", ["customer", "both"]);
+  const { data } = await query
     .is("resolved_at", null)
     .order("last_seen_at", { ascending: false })
     .limit(4);
@@ -131,32 +135,32 @@ async function notificationNotices(organizationId: string) {
   }));
 }
 
-async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminClient>): Promise<LimitlessDashboardData> {
-  const properties = await getProperties(150).catch(() => []);
-  const [{ data: plans }, { data: assets }, { data: viewings }] = await Promise.all([
-    admin
+async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminClient>, organizationId: string, access: RealEstateHomeAccess): Promise<LimitlessDashboardData> {
+  const properties = await getProperties(150, organizationId);
+  const [planResult, assetResult, viewingResult] = await Promise.all([
+    access.financial ? admin
       .from("payment_plans")
       .select("id,client_name,property_title,agreed_price,total_paid,outstanding_balance,installment_amount,next_due_date,status")
-      .eq("organization_id", LIMITLESS_REALTY_ORGANIZATION_ID)
-      .limit(500),
+      .eq("organization_id", organizationId)
+      .limit(500) : Promise.resolve({ data: [], error: null }),
     admin
       .from("media_assets")
       .select("id,property_id,mime_type,metadata,created_at")
-      .eq("organization_id", LIMITLESS_REALTY_ORGANIZATION_ID)
+      .eq("organization_id", organizationId)
       .eq("direction", "outbound")
       .not("property_id", "is", null)
       .order("created_at", { ascending: false })
       .limit(1000),
-    admin
+    access.appointments ? admin
       .from("appointments")
       .select("id,title,start_at,status,customer_name")
-      .eq("organization_id", LIMITLESS_REALTY_ORGANIZATION_ID)
+      .eq("organization_id", organizationId)
       .order("start_at", { ascending: true })
-      .limit(50),
+      .limit(50) : Promise.resolve({ data: [], error: null }),
   ]);
 
-  const paymentPlans = plans || [];
-  const media = assets || [];
+  const paymentPlans = planResult.data || [];
+  const media = assetResult.data || [];
   const mediaByProperty = new Map<string, Array<{ mimeType: string; url?: string }>>();
   for (const asset of media) {
     const list = mediaByProperty.get(String(asset.property_id)) || [];
@@ -199,15 +203,15 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
   const overdue = overduePlans.reduce((sum, plan) => sum + Number(plan.outstanding_balance || 0), 0);
 
   const planIds = paymentPlans.map((plan) => String(plan.id)).filter(Boolean);
-  const recentPayments = planIds.length
+  const paymentResult = planIds.length
     ? (await admin
         .from("payment_records")
         .select("amount,payment_date,payment_plan_id")
         .in("payment_plan_id", planIds)
         .order("payment_date", { ascending: false })
-        .limit(1000)).data
-    : [];
-  const payments = recentPayments || [];
+        .limit(1000))
+    : { data: [], error: null };
+  const payments = paymentResult.data || [];
   const yearCollected = payments
     .filter((payment) => String(payment.payment_date || "").slice(0, 4) === yearKey)
     .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
@@ -230,7 +234,7 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
       dueDate: plan.next_due_date || null,
       status: text(plan.status, "active"),
     }));
-  const upcomingViewings = (viewings || [])
+  const upcomingViewings = (viewingResult.data || [])
     .filter((viewing) => !["cancelled", "completed"].includes(lower(viewing.status)))
     .slice(0, 5)
     .map((viewing) => ({
@@ -242,6 +246,8 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
     }));
 
   return {
+    financialAvailable: access.financial && !planResult.error && !paymentResult.error,
+    appointmentsAvailable: access.appointments && !viewingResult.error,
     financial: {
       collected: totalCollected,
       yearCollected,
@@ -273,7 +279,9 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
   };
 }
 
-async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<OrganizationOperationalSnapshot> {
+type RealEstateHomeAccess = { financial: boolean; appointments: boolean; customerAudience?: boolean };
+export async function getRealEstateOperationalSnapshot(scope: Pick<AdminOrganizationScope, "organizationId" | "name">, access: RealEstateHomeAccess = { financial: true, appointments: true }): Promise<OrganizationOperationalSnapshot> {
+  if (!scope.organizationId || scope.organizationId.startsWith("unavailable:")) throw new Error("Active organization is required.");
   const admin = createAdminClient();
   const [{ data }, { data: paymentPlans }, limitlessDashboard, followupState, reminderCounts] = await Promise.all([
     admin
@@ -282,14 +290,14 @@ async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<Organiz
       .eq("organization_id", scope.organizationId)
       .order("updated_at", { ascending: false })
       .limit(500),
-    admin
+    access.financial ? admin
       .from("payment_plans")
       .select("total_paid,status")
       .eq("organization_id", scope.organizationId)
-      .limit(500),
-    getLimitlessDashboardData(admin),
+      .limit(500) : Promise.resolve({ data: [], error: null }),
+    getLimitlessDashboardData(admin, scope.organizationId, access),
     getLeadFollowupStates(scope.organizationId).catch(() => null),
-    getInstallmentReminderCounts(scope.organizationId).catch(() => null),
+    access.financial ? getInstallmentReminderCounts(scope.organizationId).catch(() => null) : Promise.resolve(null),
   ]);
 
   const leads = data || [];
@@ -302,9 +310,9 @@ async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<Organiz
   const activeFollowupCount = followupState ? Object.values(followupState).filter(state => state.active).length : null;
   const followupIssues = followupState ? Object.values(followupState).filter(state => state.needsReview).length : 0;
   const qualified = active.filter((lead) => ["hot", "high", "qualified", "ready"].includes(lower(lead.score)) || Number(lead.score || 0) >= 70 || lower(lead.status).includes("qualified"));
-  const notices = await notificationNotices(scope.organizationId);
+  const notices = await notificationNotices(scope.organizationId, access.customerAudience);
 
-  let socialAgent: OrganizationAgentCard | null = null;
+  let socialAgent: OrganizationAgentCard | null = {name:"Flux Social",role:"Real Estate Content Editor",channel:scope.name,href:"/dashboard/social",status:"limited",note:"Configure your business's own social connection before scheduling posts.",metrics:[{label:"Recent posts",value:"—"},{label:"In review",value:"—"},{label:"Recent published",value:"—"}]};
   try {
     const brand = await admin.from("social_brands").select("id,organization_id,metadata").eq("organization_id",scope.organizationId).eq("slug","limitless-realty").maybeSingle();
     if(brand.error)throw brand.error;
@@ -325,7 +333,7 @@ async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<Organiz
   const items = active.slice(0, 12).map((lead) => ({
     id: String(lead.id),
     title: text(lead.name, "Unnamed lead"),
-    meta: [lead.phone, lead.location_preference, lead.budget].map((value) => text(value)).filter(Boolean).join(" · ") || "Limitless Realty lead",
+    meta: [lead.phone, lead.location_preference, lead.budget].map((value) => text(value)).filter(Boolean).join(" · ") || `${scope.name} lead`,
     label: text(lead.score || lead.status, "active"),
     href: "/dashboard/limitless/leads",
     tone: (qualified.some((item) => item.id === lead.id) || followUps.some((item) => item.id === lead.id) ? "warning" : "conversation") as OrganizationOperationalItem["tone"],
@@ -334,7 +342,7 @@ async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<Organiz
   return {
     organizationName: scope.name,
     metrics: [
-      { label: "New leads", value: leads.filter((lead) => lower(lead.status) === "new").length, detail: "Entered the Limitless CRM", icon: "leads" },
+      { label: "New leads", value: leads.filter((lead) => lower(lead.status) === "new").length, detail: "Entered the workspace CRM", icon: "leads" },
       { label: "Conversations", value: conversations.length, detail: "Leads currently engaged", icon: "conversations" },
       { label: "Follow-ups", value: activeFollowupCount ?? "—", detail: followupState ? `${followupIssues} need review · active clients in canonical sequences` : "Follow-up status unavailable. Open Follow-up Control to retry.", icon: "followups" },
       { label: "Qualified leads", value: qualified.length, detail: "Ready for the next sales step", icon: "qualified" },
@@ -356,7 +364,7 @@ async function limitlessSnapshot(scope: AdminOrganizationScope): Promise<Organiz
     agents: [{
       name: "Maia",
       role: "WhatsApp Sales Agent",
-      channel: "WhatsApp · Limitless Realty",
+      channel: `WhatsApp · ${scope.name}`,
       status: "live",
       href: "/dashboard/agents/maia",
       note: `${qualified.length} qualified · ${activeFollowupCount ?? "unavailable"} follow-up clients · ${conversations.length} engaged`,
@@ -683,8 +691,9 @@ export function emptyOrganizationOperationalSnapshot(organizationName: string): 
   };
 }
 
-export async function getOrganizationOperationalSnapshot(scope: AdminOrganizationScope) {
-  if (scope.kind === "system" && scope.systemId === "limitless-realty") return limitlessSnapshot(scope);
+export async function getOrganizationOperationalSnapshot(scope: AdminOrganizationScope, realEstateWorkspace = false) {
+  if (realEstateWorkspace) return getRealEstateOperationalSnapshot(scope);
+  if (scope.kind === "system" && scope.systemId === "limitless-realty") return getRealEstateOperationalSnapshot(scope);
   if (scope.kind === "system" && scope.systemId === "gencouv") return gencouvSnapshot(scope);
   if (scope.kind === "system" && scope.systemId === "fluxknight") return fluxknightSnapshot(scope);
   return tenantSnapshot(scope);

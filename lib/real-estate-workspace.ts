@@ -23,6 +23,8 @@ export function realEstateWorkspacePaths(surface: RealEstateSurface = "dashboard
     knowledge: portal ? "/portal/setup#knowledge" : "/dashboard/knowledge",
     integrations: portal ? "/portal/integrations" : "/dashboard/limitless/integrations",
     dailyBriefs: portal ? `${root}/daily-briefs` : "/dashboard/limitless/daily-briefs",
+    social: portal ? "/portal/integrations#social" : "/dashboard/social",
+    activity: portal ? "/portal/real-estate/daily-briefs" : "/dashboard/activity",
     analytics: portal ? "/portal/analytics" : "/dashboard/analytics",
   };
 }

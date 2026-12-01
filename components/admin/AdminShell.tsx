@@ -15,11 +15,7 @@ import MobileAdminHeader from "@/components/admin/MobileAdminHeader";
 import MobileBottomNav from "@/components/admin/MobileBottomNav";
 import { MobileNavigationProvider } from "@/components/admin/MobileNavigationContext";
 import { LeoConversationProvider } from "@/components/leo/LeoConversationContext";
-import design from "@/components/admin/DashboardDesignSystem.module.css";
-import enterprise from "@/components/admin/EnterprisePlatform.module.css";
-import desktop from "@/components/admin/SuperAdminDesktop.module.css";
-import mobilePolish from "@/components/admin/MobileAdminPolish.module.css";
-import referenceFidelity from "@/components/admin/DashboardReferenceFidelity.module.css";
+import DashboardFrame from "./DashboardFrame";
 
 
 export default async function AdminShell({ children }: { children: React.ReactNode }) {
@@ -40,7 +36,7 @@ export default async function AdminShell({ children }: { children: React.ReactNo
   };
 
   return (
-    <div id="dashboard-theme-root" data-flux-ui data-dashboard-theme="dark" className={`${design.designSystem} ${enterprise.platform} ${desktop.desktopChrome} ${mobilePolish.mobilePolish} ${referenceFidelity.referenceFidelity}`}>
+    <DashboardFrame>
       <MobileNavigationProvider>
         <LeoConversationProvider>
           <MobileAdminHeader />
@@ -73,6 +69,6 @@ export default async function AdminShell({ children }: { children: React.ReactNo
           </div>
         </LeoConversationProvider>
       </MobileNavigationProvider>
-    </div>
+    </DashboardFrame>
   );
 }

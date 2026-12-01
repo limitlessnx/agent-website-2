@@ -253,7 +253,7 @@ for (const [index, [industry, name]] of tenants.entries()) {
             exact: true,
           })
         : page.getByRole("button", {
-            name: "Open client dashboard navigation",
+            name: industry === "real-estate" ? "Open navigation menu" : "Open client dashboard navigation",
             exact: true,
           });
     if (await open.isVisible()) {
