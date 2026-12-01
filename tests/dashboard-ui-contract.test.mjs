@@ -60,7 +60,7 @@ test("dashboard home uses organization-scoped live operating inputs and does not
   const data = read("lib/admin-organization-data.ts");
   const home = read("components/admin/DashboardHomeExperience.tsx");
   assert.match(page, /resolveAdminOrganizationScope/);
-  assert.match(page, /getOrganizationOperationalSnapshot\(scope\)/);
+  assert.match(page, /getOrganizationOperationalSnapshot\(scope, realEstateWorkspace\)/);
   assert.match(page, /metrics=\{snapshot\.metrics\}/);
   assert.match(page, /notices=\{snapshot\.notices\}/);
   assert.match(page, /agents=\{snapshot\.agents\}/);

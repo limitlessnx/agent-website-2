@@ -37,6 +37,15 @@ test('tenant home keeps the reference cards in the same positions',async({browse
   for(const key of ['x','y','width','height'] as const)expect(Math.abs(actual[i][key]-expected[i][key]),`card ${i}: ${key}`).toBeLessThanOrEqual(1);
   expect(actual[i].radius).toBe(expected[i].radius);expect(actual[i].background).toBe(expected[i].background);
  }
+ const referenceLauncher=reference.getByRole('button',{name:'Open Agent Leo',exact:true});
+ const tenantLauncher=tenant.getByRole('button',{name:'Open Agent Leo',exact:true});
+ const referenceBox=await referenceLauncher.boundingBox(),tenantBox=await tenantLauncher.boundingBox();
+ expect(Math.abs(referenceBox!.width-tenantBox!.width)).toBeLessThanOrEqual(1);
+ expect(Math.abs(referenceBox!.height-tenantBox!.height)).toBeLessThanOrEqual(1);
+ await tenantLauncher.click();
+ const closeLeo=tenant.getByRole('button',{name:'Close Super Leo',exact:true});
+ await expect(closeLeo).toBeVisible();expect((await closeLeo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await closeLeo.click();await expect(tenantLauncher).toBeFocused();
  await expect(tenant.locator('main a[href^="/dashboard"]')).toHaveCount(0);
  expect(await tenant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
  if((info.project.use.viewport?.width||0)<=900){
@@ -46,7 +55,9 @@ test('tenant home keeps the reference cards in the same positions',async({browse
   await expect(tenant.getByRole('dialog',{name:'Workspace navigation'})).toHaveCount(0);
  }
  await mkdir('test-results/real-estate-template/parity',{recursive:true});
- await reference.locator('section[aria-label$="dashboard overview"]').screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-reference.png`});
- await tenant.locator('section[aria-label$="dashboard overview"]').screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-tenant.png`});
+ await reference.evaluate(()=>scrollTo(0,0));
+ await reference.screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-reference.png`,fullPage:true});
+ await tenant.evaluate(()=>scrollTo(0,0));
+ await tenant.screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-tenant.png`,fullPage:true});
  await referenceContext.close();await tenantContext.close();
 });

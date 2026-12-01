@@ -9,9 +9,9 @@ import ClientLogoutButton from "@/app/portal/ClientLogoutButton";
 import type { IndustryExperience } from "@/lib/industryExperience";
 import styles from "./PortalShell.module.css";
 
-export default function RealEstatePortalShell({ children, setup, organization, organizationId, role, unreadNotifications, capabilities, experience, preview, switcher }: {
+export default function RealEstatePortalShell({ children, setup, organization, organizationId, role, unreadNotifications, capabilities, experience, preview, switcher, assistant }: {
   children: React.ReactNode; setup: React.ReactNode; organization: string; organizationId: string; role: string; unreadNotifications: number;
-  capabilities: PortalNavCapabilities; experience: IndustryExperience; preview: boolean; switcher?: React.ReactNode;
+  capabilities: PortalNavCapabilities; experience: IndustryExperience; preview: boolean; switcher?: React.ReactNode; assistant?: React.ReactNode;
 }) {
   return <DashboardFrame className={styles.shell}>
     <MobileNavigationProvider>
@@ -28,6 +28,7 @@ export default function RealEstatePortalShell({ children, setup, organization, o
           {children}
           <div className={styles.setup}>{setup}</div>
         </section>
+        {assistant}
         <MobileBottomNav surface="portal" />
       </div>
     </MobileNavigationProvider>

@@ -36,7 +36,7 @@ export default function RevenueHero({
         </select>
       </label>
       <div className={styles.financeHeader}>
-        <div><span className={styles.cardKicker}><WalletCards size={15} /> REVENUE COLLECTED</span><strong id="finance-heading">{available ? formatNaira(revenuePeriod === "year" ? yearCollected : monthCollected) : "—"}</strong><span className={styles.financePeriod}>{revenuePeriod === "year" ? "This year" : "This month"}</span></div>
+        <div><span className={styles.cardKicker}><WalletCards size={15} /> REVENUE COLLECTED</span><strong id="finance-heading">{available ? formatNaira(revenuePeriod === "year" ? yearCollected : monthCollected) : "—"}</strong></div>
         <div className={styles.financeChart} aria-label="Last seven days of recorded collections">
           {recentCollectionSeries.map((value, index) => <span key={index} style={{ height: Math.max(8, (value / maxBar) * 100) + "%" }} />)}
         </div>

@@ -28,7 +28,7 @@ test("Dashboard Home Conversations and Activity remain renderable when organizat
   const data = read("lib/admin-organization-data.ts");
 
   assert.match(data, /emptyOrganizationOperationalSnapshot/);
-  assert.match(home, /getOrganizationOperationalSnapshot\(scope\)\.catch/);
+  assert.match(home, /getOrganizationOperationalSnapshot\(scope, realEstateWorkspace\)\.catch/);
   assert.match(conversations, /getOrganizationConversationCenter\(systemId, scope\.organizationId\)\.catch/);
   assert.match(conversations, /getOrganizationConversationCenter\(systemId, scope\.organizationId\)\.catch/);
   assert.match(activity, /getOrganizationOperationalSnapshot\(scope\)\.catch/);

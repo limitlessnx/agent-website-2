@@ -45,12 +45,11 @@ export default async function PortalLayout({children}:{children:React.ReactNode}
 
   const leoScope = `${session.organizationId}:${session.userId}`;
   if (experience.slug === "real-estate") return <LeoConversationProvider key={leoScope} tenantScope={leoScope}>
-    <RealEstatePortalShell organization={profile.business_name||session.organizationSlug} organizationId={session.organizationId} role={capabilities.role} unreadNotifications={unreadNotifications} capabilities={capabilities} experience={experience} preview={Boolean(session.isAdminPreview)}
+    <RealEstatePortalShell organization={profile.business_name||session.organizationSlug} organizationId={session.organizationId} role={capabilities.role} unreadNotifications={unreadNotifications} capabilities={capabilities} experience={experience} preview={Boolean(session.isAdminPreview)} assistant={session.isAdminPreview ? null : <TenantLeoFloatingButton referenceStyle/>}
       switcher={session.role === "manager" ? <ManagerWorkspaceSwitcher organizations={managerOrganizations} currentOrganizationId={session.organizationId}/> : null}
       setup={<>{session.role === "owner" && !session.isAdminPreview ? <><TrialStatusBanner organizationId={session.organizationId}/>{profile.status === "in_progress" ? <GettingStartedChecklist sections={getOnboardingSections(profile)}/> : null}<OnboardingMilestone completed={Boolean(profile.completed_at)}/></> : null}</>}>
       {children}
     </RealEstatePortalShell>
-    {session.isAdminPreview ? null : <TenantLeoFloatingButton/>}
   </LeoConversationProvider>;
   return <LeoConversationProvider key={leoScope} tenantScope={leoScope}>
     <div data-flux-ui className={`portal-shell ${experience.slug==="hotels"?hotelStyles.shell:""}`}>
