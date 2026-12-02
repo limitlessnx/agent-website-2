@@ -28,6 +28,7 @@ type PostRow = {
   content: Record<string, unknown> | null;
   published_at: string | null;
   created_at: string;
+  metadata?: { instagram_editorial_experiment?: {id?:string; variable?:string} } | null;
 };
 
 type ScoredMetric = {
@@ -134,7 +135,7 @@ export async function buildSocialLearningSnapshot(input: {
 
   const { data: postsData, error: postsError } = await input.supabase
     .from("social_posts")
-    .select("id,title,format,platforms,content,published_at,created_at")
+    .select("id,title,format,platforms,content,published_at,created_at,metadata")
     .eq("organization_id", input.organizationId)
     .eq("brand_id", input.brandId)
     .gte("created_at", periodStartDate.toISOString())
@@ -238,6 +239,22 @@ export async function buildSocialLearningSnapshot(input: {
         quality_score: round(row.qualityScore),
       }))
     : [];
+  const instagramExperiments = instagramEvidenceOnly ? scored.flatMap(item => {
+    const record = postMap.get(item.postId)?.metadata?.instagram_editorial_experiment;
+    if (!record?.id || !["hook","cover_visual","caption","hashtags"].includes(record.variable || "")) return [];
+    const ageOf = (postId:string) => {
+      const snapshot = latestMetrics.find(row=>row.post_id===postId);
+      return Date.parse(snapshot?.captured_at || "") - Date.parse(postMap.get(postId)?.published_at || "");
+    };
+    const age=ageOf(item.postId);
+    const peers=scored.filter(peer=>peer.postId!==item.postId && peer.format===item.format &&
+      peer.pillar.toLowerCase()===item.pillar.toLowerCase() && Math.abs(ageOf(peer.postId)-age)<=2*86400000 &&
+      !postMap.get(peer.postId)?.metadata?.instagram_editorial_experiment?.id);
+    return [{ id: record.id, variable:record.variable, post_id:item.postId, format:item.format, topic:item.pillar,
+      reach:item.reach, views:item.views, saves_shares_per_100_reached:round(item.qualityScore),
+      baseline_samples:peers.length,
+      baseline_saves_shares_per_100_reached:peers.length>=3 ? round(peers.reduce((sum,p)=>sum+p.qualityScore,0)/peers.length) : null }];
+  }).slice(0,12) : [];
   const hookSummary = winners.map((winner, index) => ({ rank: index + 1, ...winner }));
   const angleRepetition = repetitionSummary(posts);
   const status: SocialLearningStatus = (instagramEvidenceOnly ? winners.length > 0 : scored.length >= 3) ? "ready" : "insufficient_data";
@@ -263,6 +280,7 @@ export async function buildSocialLearningSnapshot(input: {
     metric_sample_count: scored.length,
     minimum_metric_samples_for_winner_claims: 3,
     has_platform_comparison: new Set(scored.map((row) => row.platform)).size >= 2,
+    ...(instagramEvidenceOnly ? { editorial_experiments: instagramExperiments } : {}),
     note: status === "ready" ? "Recommendations are derived from stored metrics." : "No performance winner claims should be made until more real metrics exist.",
   };
 
