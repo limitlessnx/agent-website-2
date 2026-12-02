@@ -1,0 +1,34 @@
+name: Flux Studio separate project benchmark
+
+on:
+  push:
+    branches: [feat/flux-studio-isolated-benchmark]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FLUX_STUDIO_TRIGGER_PROJECT_REF: ${{ vars.FLUX_STUDIO_TRIGGER_PROJECT_REF }}
+      TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_FLUX_STUDIO_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - name: Verify separate project configuration
+        run: |
+          test -n "$TRIGGER_ACCESS_TOKEN" || { echo 'Separate project credential is missing'; exit 1; }
+          case "$FLUX_STUDIO_TRIGGER_PROJECT_REF" in
+            ''|proj_ckweruqrgwndssqpjdvg) echo 'A separate project is required'; exit 1 ;;
+          esac
+      - name: Deploy benchmark to separate project
+        run: npx trigger.dev@4.8.1 deploy --env prod --config trigger.flux-studio-isolated.config.ts --external-id "${GITHUB_SHA}" --skip-telemetry
+      - name: Run synthetic CPU benchmark
+        run: npx trigger.dev@4.8.1 tasks trigger flux-studio-cpu-benchmark --env prod --config trigger.flux-studio-isolated.config.ts --idempotency-key "${GITHUB_SHA}" --ttl 5m --wait --timeout 180 --skip-telemetry
