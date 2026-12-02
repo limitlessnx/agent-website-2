@@ -7,6 +7,7 @@ import path from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ReelPlan } from "@/lib/social-video-plan";
 import { createReelNarration, reuseReelNarration, getLicensedReelMusic, ReelNarrationProviderError } from "@/lib/social-reel-audio";
+import { isMusicOnlyPilotPost, musicOnlyTimeline } from "@/lib/social-reel-music-only";
 import { getReelVisual } from "@/src/remotion/reel-visual-model";
 
 const SOCIAL_ASSET_BUCKET = "flux-social-assets";
@@ -16,7 +17,7 @@ export const fluxSocialRenderReel = task({
   machine: "large-1x",
   maxDuration: 900,
   retry: { maxAttempts: 2, minTimeoutInMs: 10_000, maxTimeoutInMs: 60_000, factor: 2 },
-  run: async (payload: { organizationId: string; postId: string; reuseNarration?: boolean }) => {
+  run: async (payload: { organizationId: string; postId: string; reuseNarration?: boolean; musicOnlyAssetId?: string }) => {
     const supabase = createAdminClient();
 
     const { data: post, error: postError } = await supabase
@@ -29,6 +30,8 @@ export const fluxSocialRenderReel = task({
     if (!["reel", "video"].includes(post.format)) throw new Error("Only Reel/video posts can be rendered.");
     if (!["draft", "review", "approved"].includes(post.status)) throw new Error("Scheduled and published Reels cannot be regenerated.");
 
+    const musicOnly = Boolean(payload.musicOnlyAssetId);
+    if (musicOnly && (!isMusicOnlyPilotPost(post) || payload.reuseNarration)) throw new AbortTaskRunError("This post is not eligible for the music-only pilot.");
     const metadata = (post.metadata || {}) as Record<string, unknown>;
     const plan = metadata.reel_plan as ReelPlan | undefined;
     if (!plan?.scenes?.length) throw new Error("Generate a Reel storyboard before rendering.");
@@ -77,6 +80,11 @@ export const fluxSocialRenderReel = task({
     let narration: Awaited<ReturnType<typeof createReelNarration>>;
     let music: Awaited<ReturnType<typeof getLicensedReelMusic>>;
     try {
+      if (musicOnly) {
+        music = await getLicensedReelMusic(supabase,payload.organizationId,brand.id,payload.musicOnlyAssetId);
+        if (!music?.signedUrl) throw new AbortTaskRunError("Select a cleared Flux Studio soundtrack before rendering.");
+        narration = musicOnlyTimeline(plan);
+      } else {
       narration = payload.reuseNarration ? await reuseReelNarration(supabase, {
         organizationId: payload.organizationId, brandId: brand.id, postId: post.id, plan,
         assetIds: Array.isArray(metadata.reel_narration_asset_ids) ? metadata.reel_narration_asset_ids as string[] : [],
@@ -85,6 +93,7 @@ export const fluxSocialRenderReel = task({
       });
       music = await getLicensedReelMusic(supabase, payload.organizationId, brand.id,
         typeof metadata.reel_music_asset_id === "string" ? metadata.reel_music_asset_id : null);
+      }
     } catch (audioError) {
       const message = audioError instanceof Error ? audioError.message : String(audioError);
       await supabase.from("social_posts").update({
@@ -100,7 +109,7 @@ export const fluxSocialRenderReel = task({
           reel_render_error: message,
         },
       }).eq("organization_id", payload.organizationId).eq("id", post.id)
-        .in("status", payload.reuseNarration ? ["draft", "review"] : ["draft", "review", "approved"]);
+        .in("status", (payload.reuseNarration || musicOnly) ? ["draft", "review"] : ["draft", "review", "approved"]);
       // Billing, entitlement and malformed request failures are not transient.
       // Retrying these requests cannot fix a workspace restriction, and can
       // accidentally repeat paid scene generation.
@@ -114,7 +123,8 @@ export const fluxSocialRenderReel = task({
       reel_plan: narration.plan,
       reel_narration_asset_ids: narration.clips.map((clip) => clip.assetId),
       reel_narration_duration_seconds: narration.totalDurationSeconds,
-      reel_voice_profile: "standard-male",
+      reel_voice_profile: musicOnly ? null : "standard-male",
+      reel_audio_mode: musicOnly ? "music_only" : "narrated",
       reel_captions_enabled: false,
       reel_music_enabled: true,
       reel_music_status: music ? "ready" : "missing_licensed_track",
@@ -129,7 +139,7 @@ export const fluxSocialRenderReel = task({
     const { data: pendingPost, error: pendingError } = await supabase.from("social_posts").update({
       status: "review", approved_at: null, metadata: workingMetadata,
     }).eq("organization_id", payload.organizationId).eq("id", post.id)
-      .in("status", payload.reuseNarration ? ["draft", "review"] : ["draft", "review", "approved"])
+      .in("status", (payload.reuseNarration || musicOnly) ? ["draft", "review"] : ["draft", "review", "approved"])
       .select("id").maybeSingle();
     if (pendingError) throw pendingError;
     if (!pendingPost) throw new AbortTaskRunError("Post status changed before rendering; refusing to replace its media.");
@@ -207,7 +217,8 @@ export const fluxSocialRenderReel = task({
             illustrative_scenarios_allowed: true,
             render_machine: "large-1x",
             render_concurrency: 1,
-            voice_profile: "standard-male",
+            ...(musicOnly ? {voice_profile: null} : {voice_profile: "standard-male"}),
+            audio_mode: musicOnly ? "music_only" : "narrated",
             voice_track_asset_ids: narration.clips.map((clip) => clip.assetId),
             audio_codec: mediaInfo.audioCodec,
             audio_duration_verified: true,
@@ -234,7 +245,7 @@ export const fluxSocialRenderReel = task({
             reel_asset_id: asset.id,
             reel_render_status: "ready",
             reel_audio_verified: true,
-            reel_voice_review_status: "pending",
+            reel_voice_review_status: musicOnly ? "not_required" : "pending",
             reel_rendered_at: new Date().toISOString(),
             reel_renderer: "remotion-4.0.523",
           },
