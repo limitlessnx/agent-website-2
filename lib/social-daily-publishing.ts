@@ -6,6 +6,16 @@ export async function runDailyPublishing(db: SupabaseClient, now: Date, schedule
     .eq("organization_id", DAILY_ORGANIZATION).eq("id", DAILY_BRAND).single();
   if (brandError) throw brandError;
   const policy = dailyPolicy(brand.metadata || {});
+  const automationEnabled = brand.metadata?.automatic_approval?.enabled === true;
+  const autoPaused = (post?: DailyPost | null) => {
+    const decision = post?.metadata?.automatic_approval as { policy?:string;method?:string } | undefined;
+    return !automationEnabled && decision?.policy === "fluxknight_instagram_quality_v1" && decision.method === "automatic";
+  };
+  const heldByGate = (post: DailyPost) => {
+    const decision = post.metadata?.automatic_approval as { result?:string } | undefined;
+    const isExactInstagram = post.platforms.length === 1 && post.platforms[0] === "instagram";
+    return automationEnabled && isExactInstagram && post.status === "approved" && decision?.result !== "passed";
+  };
   if (!policy) return { skipped: true, reason: "daily_publishing_disabled" };
   const { data: organization, error: organizationError } = await db.from("organizations").select("status").eq("id", DAILY_ORGANIZATION).single();
   if (organizationError) throw organizationError;
@@ -43,7 +53,7 @@ export async function runDailyPublishing(db: SupabaseClient, now: Date, schedule
     if (error) throw error;
     schedule.status = nextStatus;
   }
-  const assignments = planDailySlots(eligible, schedules, policy, now, (publishedResult.data || []).map((post) => lagosDay(new Date(post.published_at))));
+  const assignments = planDailySlots(eligible.filter(post => !autoPaused(post) && !heldByGate(post)), schedules, policy, now, (publishedResult.data || []).map((post) => lagosDay(new Date(post.published_at))));
   const booked: Array<{ postId: string; scheduledFor: string }> = [];
   for (const assignment of assignments) {
     const { post, scheduledFor, existing } = assignment;
@@ -73,6 +83,7 @@ export async function runDailyPublishing(db: SupabaseClient, now: Date, schedule
   if (!due) return { booked, dispatched: false, reason: "no_due_post" };
   const { data: current, error: currentError } = await db.from("social_posts").select("*").eq("organization_id", DAILY_ORGANIZATION).eq("brand_id", DAILY_BRAND).eq("id", due.post_id).single();
   if (currentError) throw currentError;
+  if (autoPaused(current as DailyPost)) return { booked, dispatched: false, reason: "automatic_approval_paused" };
   if (!eligibleDailyPost(current as DailyPost, policy) || current.status !== "scheduled" || !sameApproval(current as DailyPost, due)) return { booked, dispatched: false, reason: "approval_changed" };
   const { data: claimed, error: claimError } = await db.from("social_schedules").update({ status: "claimed", claimed_at: now.toISOString(), last_error: null })
     .eq("organization_id", DAILY_ORGANIZATION).eq("id", due.id).eq("status", "pending").eq("scheduled_for", due.scheduled_for).select("id").maybeSingle();
