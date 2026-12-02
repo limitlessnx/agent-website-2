@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { getAdminSession } from "@/lib/admin-auth";
 import { supabaseServerRequest } from "@/lib/supabase-server-rest";
 import { resolveSupabaseUrl } from "@/lib/supabase/config";
@@ -49,8 +49,11 @@ export async function signUpClient(email:string,password:string,fullName:string,
  const supabase=await createClient();
  const callback=new URL("/auth/callback",onboarding?.redirectOrigin||process.env.NEXT_PUBLIC_SITE_URL||"https://fluxknight.space");
  const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:callback.toString(),data:{full_name:fullName,trial_plan:onboarding?.trialPlan||"",company_name:onboarding?.companyName||"",company_slug:onboarding?.companySlug||"",template_slug:onboarding?.templateSlug||"",agent_family_name:onboarding?.agentFamilyName||onboarding?.companyName||""}}});
+ // Keep duplicate-signup responses indistinguishable from unverified signups.
+ // The placeholder cannot match a verified Auth identity; it must never create analytics.
+ if(error && (error.code==="user_already_exists" || error.code==="email_exists")) return {user:{id:randomUUID(),email,identities:[]},access_token:undefined};
  if(error)throw new Error(error.message);
- if(data.user?.id){
+ if(data.user?.id && data.user.identities?.length){
   const {recordOnboardingMilestone}=await import("@/lib/onboarding-analytics");
   await recordOnboardingMilestone("registration_started",data.user.id);
   await recordOnboardingMilestone("account_created",data.user.id);
