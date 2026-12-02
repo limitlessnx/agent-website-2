@@ -41,3 +41,16 @@ test("the planner gates legacy rankings and checks tenant and format evidence", 
   assert.match(learning, /cohort.length >= 3/);
   assert.match(learning, /n\(metric.saves\) \+ n\(metric.shares\)/);
 });
+
+test("niche research uses public patterns without copying captions or inferring private metrics", () => {
+  const { summarizePublicInstagramPosts } = load("social-instagram-niche");
+  const example = { media_type:"CAROUSEL_ALBUM", permalink:"https://www.instagram.com/p/example/",
+    timestamp:"2026-11-20T00:00:00Z", caption:"Why do CRM follow-ups stall? Do not copy this phrase.", like_count:12, comments_count:2 };
+  const results = summarizePublicInstagramPosts([example,{...example,media_type:"VIDEO"},
+    {...example,permalink:"https://invalid.example/p/unsafe"}],new Date("2026-12-02T12:00:00Z"));
+  assert.equal(results.length,1);
+  assert.equal(results[0].format,"carousel");
+  assert.equal(results[0].caption_opening_shape,"question-led");
+  assert.equal(results[0].public_likes,12);
+  for (const field of ["caption","reach","saves","shares"]) assert.ok(!(field in results[0]));
+});
