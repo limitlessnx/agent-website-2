@@ -203,6 +203,13 @@ export const fluxSocialPublishPost = task({
       if (brandError) throw brandError;
       if (organizationError) throw organizationError;
       const policy = dailyPolicy(brand.metadata || {});
+      const decision = post.metadata?.automatic_approval as {policy?:string;method?:string} | undefined;
+      if (decision?.policy === "fluxknight_instagram_quality_v1" && decision.method === "automatic" &&
+          brand.metadata?.automatic_approval?.enabled !== true) {
+        await supabase.from("social_schedules").update({status:"pending",claimed_at:null,last_error:"Automatic approval is paused."})
+          .eq("organization_id",DAILY_ORGANIZATION).eq("id",schedule.id).eq("status","claimed");
+        return { scheduleId:schedule.id,skipped:true,reason:"automatic_approval_paused" };
+      }
       if (!policy || organization.status !== "active") throw new AbortTaskRunError("Automatic publishing is disabled for this brand or organization.");
       if (lagosDay(new Date(schedule.scheduled_for)) !== lagosDay(new Date())) throw new AbortTaskRunError("Missed daily slots must be rescheduled, not published in a catch-up burst.");
       if (!eligibleDailyPost(post as DailyPost, policy) || !sameApproval(post as DailyPost, schedule)) throw new AbortTaskRunError("The approved media or approval snapshot changed. Return this post to Review.");

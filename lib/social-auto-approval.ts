@@ -44,16 +44,19 @@ export function automatedPostVerdict(post: Candidate): Verdict {
 }
 
 export async function runInstagramQualityGate(db: SupabaseClient, now: Date, dryRun = true) {
-  const [p,s,r,b]=await Promise.all([
+  if(!dryRun){
+    const {data:brand,error}=await db.from("social_brands").select("metadata").eq("organization_id",DAILY_ORGANIZATION).eq("id",DAILY_BRAND).single();
+    if(error)throw error;
+    if(!qualityGateEnabled(brand?.metadata||{}))return {dryRun,passed:[],held:[],applied:0};
+  }
+  const [p,s,r]=await Promise.all([
     db.from("social_posts").select("id,organization_id,brand_id,status,approved_at,published_at,format,platforms,title,caption,content,metadata,created_at,updated_at")
       .eq("organization_id",DAILY_ORGANIZATION).eq("brand_id",DAILY_BRAND).in("status",["draft","review","approved","scheduled","published"])
       .order("created_at",{ascending:false}).limit(limit),
     db.from("social_schedules").select("post_id,status").eq("organization_id",DAILY_ORGANIZATION).in("status",[...active]).limit(2000),
     db.from("social_post_platform_refs").select("post_id").eq("organization_id",DAILY_ORGANIZATION).eq("brand_id",DAILY_BRAND).eq("platform","instagram").limit(2000),
-    db.from("social_brands").select("metadata").eq("organization_id",DAILY_ORGANIZATION).eq("id",DAILY_BRAND).single(),
   ]);
-  for(const result of [p,s,r,b]) if(result.error) throw result.error;
-  if(!dryRun&&!qualityGateEnabled(b.data?.metadata||{})) return {dryRun,passed:[],held:[],applied:0};
+  for(const result of [p,s,r]) if(result.error) throw result.error;
   if(p.data?.length===limit||s.data?.length===2000||r.data?.length===2000) throw new Error("Automatic approval requires a complete bounded queue.");
   const protectedIds=new Set([...(s.data||[]).map(x=>x.post_id),...(r.data||[]).map(x=>x.post_id)]);
   const all=(p.data||[]) as Candidate[];
