@@ -2,6 +2,7 @@ import {isRealtySocialBrand} from "@/lib/social-real-estate-policy";
 import {realtyBrandReadiness} from "@/lib/social-realty-brand";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tasks } from "@trigger.dev/sdk";
+import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
 import { socialWeeklyFormatMix } from "@/lib/social-week";
 import { generateWeeklySocialPlan } from "@/lib/social-ai";
 import type { SocialBrand } from "@/lib/social";
@@ -20,6 +21,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   if (brandError) throw brandError;
   if (!brand) throw new Error("Create a Social Brand before generating content.");
   const realty=isRealtySocialBrand(brand);
+  const isFluxknight = !realty && organizationId === DAILY_ORGANIZATION && brand.id === DAILY_BRAND;
   if(realty){const readiness=await realtyBrandReadiness(supabase,brand);if(!readiness.ready)throw Error(readiness.blockers.join(" "));}
 
   const { data: existingPlan, error: existingPlanError } = await supabase
@@ -43,19 +45,25 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
     : { data: [], error: null };
   if (metricError) throw metricError;
   const latestMetrics = [...new Map((metricRows || []).slice().reverse().map((row) => [`${row.post_id}:${row.platform}`, row])).values()];
-  const isFluxknight = organizationId === "15046426-e520-438b-8694-7662a6986efb" && brand.id === "a330b65a-d5b2-45f3-b211-451616f2fa8d";
   const formatMix = isFluxknight ? socialWeeklyFormatMix(brand.metadata || {}, weekStart) : null;
+  // A single image can replace a carousel slot only when the brand opts in.
+  const imageCount = isFluxknight && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
+  const queueStatic = imageCount === 1;
   const planningBrand = { ...brand, visual_rules: { ...brand.visual_rules,
     weekly_context: { recent_posts: recentPosts, latest_metrics: latestMetrics,
       instruction: "Avoid repeated hooks and angles. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
-    ...(isFluxknight ? { weekly_format_guidance: formatMix
+    ...(isFluxknight ? { weekly_format_guidance: queueStatic
+      ? (formatMix ? "Create exactly three Instagram carousels, one standalone Instagram image (format image), and three narrated Instagram Reels (format reel). Keep the workflow demo as a Reel and keep the approved CTA." : "Create one standalone Instagram image (format image) and make the rest Instagram carousels. Keep the approved CTA.") + " All posts remain in human review. Do not invent results."
+      : formatMix
       ? "Create exactly four Instagram carousels and three narrated Instagram Reels (format reel). Make the workflow demo one of the Reels; vary industry coverage across the other formats. All seven retain Leo CTAs and relevant hashtags. Reels need structured illustrative diagrams, readable text and voiceover; use licensed brand background music when available. Never invent results. Human approval is required before scheduling or publishing."
       : "For this review batch use Instagram carousels. The workflow demo can be a step-by-step illustrative walkthrough with no invented results. Preserve human approval before scheduling or publishing." } : {}) } } as SocialBrand;
   const { plan, model } = await generateWeeklySocialPlan(planningBrand);
   if (isFluxknight) {
     const carousels = plan.posts.filter((post) => post.format === "carousel").length;
     const reels = plan.posts.filter((post) => post.format === "reel").length;
-    if (formatMix ? (plan.posts.length !== 7 || carousels !== 4 || reels !== 3) : carousels !== plan.posts.length) {
+    const images = plan.posts.filter((post) => post.format === "image").length;
+    if (images !== imageCount || (formatMix ? (plan.posts.length !== 7 || carousels !== 4 - imageCount || reels !== 3) : carousels !== plan.posts.length - imageCount)) {
+      if (queueStatic) throw new Error("Weekly review requires one standalone image in place of a carousel.");
       throw new Error(formatMix ? "Weekly review requires exactly four carousels and three narrated Reels." : "Weekly review batches currently require Instagram carousels.");
     }
     if (plan.posts.some((post) => post.platforms.some((platform) => platform !== "instagram"))) {
@@ -125,12 +133,13 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
         carousel_render_status: "queued",
         carousel_template: "fluxknight-social-carousel-v1",
       } : {}),
+      ...(post.format === "image" && queueStatic ? { static_graphic_status: "queued" } : {}),
       ...(post.format === "reel" && formatMix ? { reel_render_status: "queued", reel_audio_verified: false, reel_voice_review_status: "pending" } : {}),
     },
   }));
 
   const { data: createdPosts, error: postsError } = await supabase.from("social_posts")
-    .insert(posts).select("id,format");
+    .insert(posts).select("id,format,metadata");
   if (postsError) {
     await supabase.from("social_content_plans").delete().eq("organization_id", organizationId).eq("id", savedPlan.id);
     throw postsError;
@@ -139,21 +148,25 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   // Media preparation runs in the background and leaves each completed post in
   // Review. A queue failure must never discard the saved weekly plan.
   for (const created of createdPosts || []) {
-    if (created.format !== "carousel" && !(created.format === "reel" && formatMix)) continue;
+    if (created.format !== "carousel" && !(created.format === "reel" && formatMix) && !(created.format === "image" && queueStatic)) continue;
     try {
       const options = { idempotencyKey: `weekly-${created.format}:${created.id}` };
       if (created.format === "reel") {
         await tasks.trigger("flux-social-prepare-reel", { organizationId, postId: created.id }, options);
+      } else if (created.format === "image") {
+        await tasks.trigger("flux-social-render-static-graphic", { organizationId, postId: created.id }, options);
       } else {
         await tasks.trigger("flux-social-render-carousel", { organizationId, postId: created.id }, options);
       }
     } catch (queueError) {
       const message = queueError instanceof Error ? queueError.message : String(queueError);
-      const source = posts.find((post) => post.format === created.format)?.metadata || {};
+      const source = created.metadata || {};
       const { error: markError } = await supabase.from("social_posts").update({
         metadata: {
           ...source,
-          ...(created.format === "reel" ? { reel_render_status: "failed", reel_render_error: message } : {
+          ...(created.format === "reel" ? { reel_render_status: "failed", reel_render_error: message } : created.format === "image" ? {
+            static_graphic_status: "queue_failed", static_graphic_error: message,
+          } : {
             carousel_render_status: "queue_failed", carousel_render_error: message,
           }),
         },

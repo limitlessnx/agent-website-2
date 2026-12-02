@@ -32,3 +32,17 @@ test("review preview and actions display only the active generated carousel", ()
   assert.match(review, /Carousel slides are being generated automatically/);
   assert.match(review, /Generate carousel manually/);
 });
+
+test("weekly single-image graphics are generated for Fluxknight review without publishing", () => {
+  const plan = read("lib/social-weekly-plan.ts");
+  const worker = read("src/trigger/social-static-graphic-renderer.ts");
+  assert.match(plan, /organizationId === DAILY_ORGANIZATION && brand.id === DAILY_BRAND/);
+  assert.match(plan, /tasks\.trigger\("flux-social-render-static-graphic"/);
+  assert.match(plan, /static_graphic_status: "queued"/);
+  assert.match(worker, /await generateStaticGraphicCopy/);
+  assert.match(worker, /await renderSlide\(\{[^}]*standalone: true/);
+  assert.match(worker, /post\.status !== "review"/);
+  assert.match(worker, /eq\("status", "review"\)\.eq\("updated_at", post\.updated_at\)/);
+  assert.match(worker, /primary_asset_id: asset\.id/);
+  assert.doesNotMatch(worker, /publishMetaPost|approved_at|social_schedules/);
+});

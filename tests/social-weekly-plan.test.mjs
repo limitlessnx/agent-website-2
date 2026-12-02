@@ -21,12 +21,13 @@ function setup({ existing = false, queueFails = false, format = 'carousel', form
       delete() { mutation = 'delete'; writes.push({ table, mutation }); return q; },
       maybeSingle: async () => ({ data: table === 'social_brands' ? brand : existing ? { id: 'existing-plan' } : null, error: null }),
       single: async () => ({ data: { id: 'new-plan' }, error: null }),
-      then(resolve, reject) { return Promise.resolve({ data: table === 'social_posts' && mutation === 'insert' ? values.map((post, i) => ({ id: `post-${i}`, format: post.format })) : [], error: null }).then(resolve, reject); },
+      then(resolve, reject) { return Promise.resolve({ data: table === 'social_posts' && mutation === 'insert' ? values.map((post, i) => ({ id: `post-${i}`, format: post.format, metadata: post.metadata })) : [], error: null }).then(resolve, reject); },
     }; return q;
   } };
   const exports = {};
-  vm.runInNewContext(source, { exports, Date, Map, require(name) {
+  vm.runInNewContext(source, { exports, Date, Map, Error, require(name) {
     if (name === '@/lib/social-week') return week;
+    if (name === '@/lib/social-daily-policy') return { DAILY_ORGANIZATION: '15046426-e520-438b-8694-7662a6986efb', DAILY_BRAND: 'a330b65a-d5b2-45f3-b211-451616f2fa8d' };
     if (name === '@/lib/social-real-estate-policy') return {isRealtySocialBrand:brand=>brand.organization_id==='b15f21b4-5697-4d21-9421-8a34eae3476d'};
     if (name === '@/lib/social-realty-brand') return {realtyBrandReadiness:()=>assert.fail('Fluxknight must not use Realty brand readiness')};
     if (name === '@trigger.dev/sdk') return { tasks: { async trigger(id, payload) { queued.push({ id, payload }); if (queueFails) throw new Error('Provider unavailable'); } } };
@@ -99,4 +100,28 @@ test('failed mixed queues retain all drafts with format-specific failure states'
   const updates = app.writes.filter((row) => row.mutation === 'update');
   assert.equal(updates.filter((row) => row.values.metadata.carousel_render_status === 'queue_failed').length, 4);
   assert.equal(updates.filter((row) => row.values.metadata.reel_render_status === 'failed').length, 3);
+});
+
+test('opted-in Fluxknight weeks render one review-only image without changing the total', async () => {
+  const formats = ['carousel', 'image', 'carousel', 'reel', 'reel', 'reel', 'carousel'];
+  const metadata = { ...mixedMetadata, weekly_single_image_count: 1 };
+  const app = setup({ metadata, weekStart: '2026-11-23', formats });
+  assert.equal((await app.run()).postIds.length, 7);
+  assert.equal(app.queued.filter((job) => job.id === 'flux-social-render-static-graphic').length, 1);
+  assert.equal(app.queued.filter((job) => job.id === 'flux-social-render-carousel').length, 3);
+  assert.equal(app.queued.filter((job) => job.id === 'flux-social-prepare-reel').length, 3);
+  const image = app.writes.find((row) => row.table === 'social_posts' && row.mutation === 'insert').values.find((post) => post.format === 'image');
+  assert.equal(image.status, 'review');
+  assert.equal(image.metadata.static_graphic_status, 'queued');
+  assert.equal(image.approved_at, undefined);
+
+  const withoutOptIn = setup({ metadata: mixedMetadata, weekStart: '2026-11-23', formats });
+  await assert.rejects(withoutOptIn.run(), /four carousels and three narrated Reels/);
+  assert.equal(withoutOptIn.writes.length, 0);
+
+  const outage = setup({ metadata, weekStart: '2026-11-23', formats, queueFails: true });
+  await outage.run();
+  const failure = outage.writes.find((row) => row.values?.metadata?.static_graphic_status === 'queue_failed');
+  assert.equal(failure.values.metadata.static_graphic_error, 'Provider unavailable');
+  assert.equal(failure.values.metadata.ai_generated, true);
 });
