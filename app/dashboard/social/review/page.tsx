@@ -15,6 +15,7 @@ import { createSocialAssetSignedUrl, listSocialAssets } from "@/lib/social-asset
 import { getSocialReviewReadiness } from "@/lib/social-review";
 import { socialWeekStart, validSocialWeek } from "@/lib/social-week";
 import { getSocialBrand, listSocialPosts } from "@/lib/social";
+import { isMusicOnlyPilotPost } from "@/lib/social-reel-music-only";
 import { isRealtySocialBrand } from "@/lib/social-real-estate-policy";
 import styles from "./review.module.css";
 import { ReviewSubmitButton } from "./ReviewSubmitButton";
@@ -259,6 +260,18 @@ export default async function SocialReviewPage({ searchParams }: { searchParams:
                             <input type="hidden" name="post_id" value={post.id} />
                             <ReviewSubmitButton kind={hasPlan ? "secondary" : "primary"} pendingLabel="Generating storyboard…">{hasPlan ? "Regenerate storyboard" : "Generate storyboard"}</ReviewSubmitButton>
                           </MediaActionForm>
+                          {hasPlan && isMusicOnlyPilotPost(post) && licensedTracks.some(asset=>asset.brand_id===post.brand_id) ? (
+                            <MediaActionForm action={renderReelAction}>
+                              <input type="hidden" name="post_id" value={post.id} />
+                              <label>Music only · no voiceover or new captions
+                                <select name="music_only_asset_id" required style={inputStyle} defaultValue="">
+                                  <option value="">Choose a cleared Flux Studio track</option>
+                                  {licensedTracks.filter(asset=>asset.brand_id===post.brand_id).map(asset=><option key={asset.id} value={asset.id}>{asset.storage_path.split("/").pop() || asset.id}</option>)}
+                                </select>
+                              </label>
+                              <ReviewSubmitButton kind="secondary" disabled={isRendering} pendingLabel="Queueing music-only Reel…">Render with music only</ReviewSubmitButton>
+                            </MediaActionForm>
+                          ) : null}
                           {hasPlan ? (
                             <MediaActionForm action={renderReelAction}>
                               <input type="hidden" name="post_id" value={post.id} />

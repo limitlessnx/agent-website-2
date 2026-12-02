@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { tasks } from "@trigger.dev/sdk";
 import { generateReelPlanForPost } from "@/lib/social-video-plan";
+import { isMusicOnlyPilotPost } from "@/lib/social-reel-music-only";
+import { getLicensedReelMusic } from "@/lib/social-reel-audio";
 import { requireTenant } from "@/lib/tenant";
 
 export async function generateReelPlanAction(formData: FormData) {
@@ -22,7 +24,7 @@ export async function renderReelAction(formData: FormData) {
   const { supabase, organizationId } = await requireTenant();
   const { data: post, error } = await supabase
     .from("social_posts")
-    .select("id,format,status,metadata")
+    .select("id,organization_id,brand_id,format,status,metadata")
     .eq("organization_id", organizationId)
     .eq("id", postId)
     .single();
@@ -30,6 +32,11 @@ export async function renderReelAction(formData: FormData) {
   if (!["reel", "video"].includes(post.format)) throw new Error("Only Reel/video posts can be rendered.");
   if (!["draft", "review", "approved"].includes(post.status)) throw new Error("Scheduled or published Reels cannot be regenerated.");
 
+  const musicOnlyAssetId = String(formData.get("music_only_asset_id") || "").trim();
+  if (musicOnlyAssetId) {
+    if (!isMusicOnlyPilotPost(post)) throw new Error("Only the six unapproved Fluxknight pilot Reels support music-only rendering.");
+    await getLicensedReelMusic(supabase,organizationId,post.brand_id,musicOnlyAssetId);
+  }
   const metadata = (post.metadata || {}) as Record<string, unknown>;
   if (!metadata.reel_plan) throw new Error("Generate the Reel storyboard before rendering.");
 
@@ -47,13 +54,13 @@ export async function renderReelAction(formData: FormData) {
       },
     })
     .eq("organization_id", organizationId)
-    .eq("id", postId);
+    .eq("id", postId).eq("status",post.status);
   if (queueError) throw queueError;
 
   // Update the draft state BEFORE triggering. Do not perform a second metadata
   // write that might overwrite a faster render worker's completed result.
   try {
-    await tasks.trigger("flux-social-render-reel", { organizationId, postId });
+    await tasks.trigger("flux-social-render-reel", { organizationId, postId, ...(musicOnlyAssetId ? {musicOnlyAssetId} : {}) });
   } catch {
     await supabase.from("social_posts").update({ metadata: {
       ...metadata, reel_render_status: "failed", reel_render_error: "The render could not be queued. Please try again.",

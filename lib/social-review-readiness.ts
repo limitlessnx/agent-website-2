@@ -33,6 +33,8 @@ function mediaReady(format: SocialPostFormat, metadata: Record<string, unknown>)
     if (!ready) return { ready: false, reason: "Render the final narrated Reel before approval." };
     if (metadata.reel_audio_verified !== true) return { ready: false, reason: "Render verification must confirm a playable narration track." };
     if (metadata.reel_music_status !== "ready") return { ready: false, reason: "Attach a licensed background music track before final approval." };
+    if (metadata.reel_audio_mode === "music_only" && metadata.reel_voice_review_status === "not_required" &&
+        hasString(metadata.reel_music_asset_id) && metadata.reel_captions_enabled === false) return { ready: true, reason: null };
     if (metadata.reel_voice_review_status !== "approved") return { ready: false, reason: "Listen to the voice previews and approve Reel narration first." };
     return { ready: true, reason: null };
   }
