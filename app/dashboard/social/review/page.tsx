@@ -5,6 +5,7 @@ import { generateCarouselAction } from "@/app/dashboard/social/carousels/actions
 import { generateStaticGraphicAction } from "@/app/dashboard/social/graphics/actions";
 import {
   approveSocialPostReviewAction,
+  pauseFluxInstagramAutomationAction,
   approveReelVoiceReviewAction,
   selectReelMusicAction,
   rejectSocialPostReviewAction,
@@ -14,6 +15,7 @@ import { generateReelPlanAction, renderReelAction } from "@/app/dashboard/social
 import { createSocialAssetSignedUrl, listSocialAssets } from "@/lib/social-assets";
 import { getSocialReviewReadiness } from "@/lib/social-review";
 import { socialWeekStart, validSocialWeek } from "@/lib/social-week";
+import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
 import { getSocialBrand, listSocialPosts } from "@/lib/social";
 import { isMusicOnlyPilotPost } from "@/lib/social-reel-music-only";
 import { isRealtySocialBrand } from "@/lib/social-real-estate-policy";
@@ -44,6 +46,8 @@ export default async function SocialReviewPage({ searchParams }: { searchParams:
   const [allPosts, allAssets, brand] = await Promise.all([listSocialPosts(200), listSocialAssets(), getSocialBrand()]);
   const automatic = (brand?.metadata.daily_publishing as { enabled?: boolean } | undefined)?.enabled === true;
   const realty = isRealtySocialBrand(brand);
+  const autoApproval = brand?.organization_id === DAILY_ORGANIZATION && brand?.id === DAILY_BRAND &&
+    (brand.metadata?.automatic_approval as {enabled?:boolean} | undefined)?.enabled === true;
   const weeks = [...new Set([socialWeekStart(), ...allPosts.map((post) => String(post.content?.week_start || "")).filter(validSocialWeek)])].sort().reverse();
   const weeklyPosts = allPosts.filter((post) => selectedWeek === "all" || post.content?.week_start === selectedWeek);
   const posts = weeklyPosts.filter((post) => ["draft", "review", "approved"].includes(post.status))
@@ -94,12 +98,14 @@ export default async function SocialReviewPage({ searchParams }: { searchParams:
           <Link href="/dashboard/social/create">{realty ? "Prepare new drafts" : "Prepare this week"}</Link>
         </form>
         <p style={{ padding: "0 16px" }}>Review each post, approve it or return it to draft with feedback. {automatic ? "Approved Instagram posts join the daily publishing queue for the next available 6 p.m. WAT slot." : "Approval does not publish it."}</p>
+        {autoApproval ? <form action={pauseFluxInstagramAutomationAction} style={{padding:"0 16px 12px"}}><button type="submit" className="admin-status">Pause automatic approval</button></form> : null}
         <div className={`admin-list ${styles.reviewQueue}`}>
           {posts.map((post) => {
             const readiness = getSocialReviewReadiness(post);
             const postAssets = assetsByPost.get(post.id) || [];
             const hook = contentString(post.content, "hook");
             const cta = contentString(post.content, "cta");
+            const decision = post.metadata?.automatic_approval as { result?:string; reason?:string } | undefined;
             const rejection = typeof post.metadata?.review_rejection_reason === "string" ? post.metadata.review_rejection_reason : "";
             const activeCarouselIds = Array.isArray(post.metadata?.carousel_asset_ids)
               ? post.metadata.carousel_asset_ids.filter((id): id is string => typeof id === "string") : [];
@@ -146,6 +152,7 @@ export default async function SocialReviewPage({ searchParams }: { searchParams:
                   </span>
                 </div>
 
+                {decision?.result === "held" ? <p role="status"><strong>Automatic approval held:</strong> {decision.reason}</p> : null}
                 {rejection ? (
                   <div className="admin-list-row" style={{ marginBottom: 14 }}>
                     <div><strong>Previous rejection note</strong><span>{rejection}</span></div>

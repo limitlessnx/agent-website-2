@@ -1,5 +1,6 @@
 import { schedules, task, logger } from "@trigger.dev/sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { runInstagramQualityGate } from "@/lib/social-auto-approval";
 import { runDailyPublishing } from "@/lib/social-daily-publishing";
 import { fluxSocialPublishPost } from "./social-publisher";
 import { dispatchRealtySocialSchedules } from "@/lib/social-realty-dispatch";
@@ -9,8 +10,10 @@ export const fluxSocialDailyPublishing = task({
   queue: { concurrencyLimit: 1 },
   maxDuration: 300,
   retry: { maxAttempts: 2 },
-  run: async (payload: { scheduleOnly?: boolean }) => {
+  run: async (payload: { scheduleOnly?: boolean; approvalDryRun?: boolean }) => {
     const db=createAdminClient(),now=new Date();
+    if(payload.approvalDryRun===true)return runInstagramQualityGate(db,now,true);
+    if(!payload.scheduleOnly)await runInstagramQualityGate(db,now,false);
     const result=await runDailyPublishing(db,now,payload.scheduleOnly===true,
       (scheduleId)=>fluxSocialPublishPost.trigger({scheduleId},{idempotencyKey:`daily-instagram:${scheduleId}`}));
     if(!payload.scheduleOnly){

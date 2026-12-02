@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getAdminSession } from "@/lib/admin-auth";
+import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
 import { requireTenant } from "@/lib/tenant";
 import {
   approveSocialPostReview,
@@ -92,5 +94,20 @@ export async function selectReelMusicAction(formData: FormData) {
     },
   }).eq("organization_id", organizationId).eq("id", postId);
   if (error) throw error;
+  revalidateReview();
+}
+
+export async function pauseFluxInstagramAutomationAction() {
+  if (!await getAdminSession()) throw new Error("An administrator must pause automatic approval.");
+  const {supabase,organizationId}=await requireTenant();
+  if (organizationId!==DAILY_ORGANIZATION) throw new Error("This setting is only for Fluxknight Instagram.");
+  const row=await supabase.from("social_brands").select("metadata,updated_at").eq("organization_id",organizationId).eq("id",DAILY_BRAND).single();
+  if(row.error)throw row.error;
+  const current=row.data.metadata?.automatic_approval;
+  if(current?.enabled!==true)return;
+  const result=await supabase.from("social_brands").update({metadata:{...row.data.metadata,
+    automatic_approval:{...current,enabled:false,paused_at:new Date().toISOString()}}}).eq("organization_id",organizationId)
+    .eq("id",DAILY_BRAND).eq("updated_at",row.data.updated_at).select("id").maybeSingle();
+  if(result.error||!result.data)throw result.error||new Error("The setting changed. Reload before trying again.");
   revalidateReview();
 }
