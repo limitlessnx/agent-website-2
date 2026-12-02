@@ -257,6 +257,7 @@ export async function buildSocialLearningSnapshot(input: {
 
   const dataQuality = {
     status,
+    ...(instagramEvidenceOnly ? { instagram_scoring: "saves_shares_per_reach" } : {}),
     lookback_days: lookbackDays,
     post_sample_count: posts.length,
     metric_sample_count: scored.length,
@@ -308,9 +309,9 @@ export async function buildSocialLearningSnapshot(input: {
     status,
     data_quality: dataQuality,
     winning_hooks: hookSummary,
-    best_formats: formatSummary.slice(0, 5),
+    best_formats: instagramEvidenceOnly ? [] : formatSummary.slice(0, 5),
     platform_differences: platformSummary.slice(0, 6),
-    content_pillar_results: pillarSummary.slice(0, 8),
+    content_pillar_results: instagramEvidenceOnly ? [] : pillarSummary.slice(0, 8),
     repeated_angles: angleRepetition,
     recommendations,
     planner_instruction: status === "ready"
