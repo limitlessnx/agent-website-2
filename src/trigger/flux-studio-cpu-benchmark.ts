@@ -14,10 +14,12 @@ export async function runCpuBenchmark() {
     const started = performance.now();
     try {
       const fs = await statfs(directory);
+      logger.info("Starting synthetic codec encode", { freeScratchBytes: fs.bavail * fs.bsize, workerRssBytes: process.memoryUsage.rss(), encoderThreads: 1 });
       // Synthetic input only: a repeatable codec baseline, not approved artwork or music.
-      await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-n", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=10", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-t", "10", output], { timeout: 150_000, maxBuffer: 1024 * 1024 });
+      await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-n", "-filter_threads", "1", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=10", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-t", "10", output], { timeout: 150_000, maxBuffer: 1024 * 1024 });
       const encodedSeconds = (performance.now() - started) / 1000;
       const bytes = (await stat(output)).size;
+      logger.info("Synthetic encode finished; probing output", { encodedSeconds, outputBytes: bytes });
       const probe = await execFileAsync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", output], { timeout: 10_000, maxBuffer: 1024 * 1024 });
       const info = JSON.parse(probe.stdout) as { streams: Array<{ codec_type: string; codec_name: string; width?: number; height?: number }> };
       const video = info.streams.find((stream) => stream.codec_type === "video");
