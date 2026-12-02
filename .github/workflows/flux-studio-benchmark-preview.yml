@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+      TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_PREVIEW_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx tsc --noEmit
+      - name: Require a preview-scoped credential
+        run: test -n "$TRIGGER_ACCESS_TOKEN" || { echo 'TRIGGER_PREVIEW_ACCESS_TOKEN is not configured'; exit 1; }
       - name: Deploy isolated preview only
         run: npx trigger.dev@4.8.1 deploy --env preview --branch flux-studio-cpu-benchmark --config trigger.flux-benchmark.config.ts --external-id "${GITHUB_SHA}" --skip-telemetry
       - name: Execute one synthetic codec benchmark
