@@ -1,0 +1,32 @@
+name: Flux Studio safe regression checks
+
+on:
+  push:
+    branches:
+      - feat/flux-studio-youtube-connection
+  pull_request:
+    branches:
+      - feat/flux-studio-isolated-benchmark
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flux-studio-safe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safe-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install locked dependencies without lifecycle hooks
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: TypeScript check
+        run: ./node_modules/.bin/tsc --noEmit
+      - name: Flux Studio isolated tests
+        run: node --test tests/flux-studio-home.test.cjs tests/flux-studio-access.test.cjs tests/flux-studio-youtube.test.cjs tests/flux-studio-schema-proposal.test.mjs tests/flux-studio-control-plane.test.mjs tests/flux-studio-worker-bridge.test.mjs
