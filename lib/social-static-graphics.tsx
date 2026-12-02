@@ -37,7 +37,7 @@ export async function generateStaticGraphicForPost(postId: string) {
     postId:post.id,brandId:post.brand_id,assetType:"image",source:"system",
     fileName:`${identity?"limitless-realty":"fluxknight"}-static-${post.id}.png`,
     mimeType:"image/png",body:bytes,sizeBytes:bytes.byteLength,width:WIDTH,height:HEIGHT,
-    metadata:{renderer:"next-image-response-v1",template:STATIC_GRAPHIC_STYLE,generated_from:{hook,pillar,headline:slide.headline,body:slide.body},...(identity?{media_identity:identity}:{}),storage_policy:"supabase-only"}
+    metadata:{renderer:"next-image-response-v1",template:STATIC_GRAPHIC_STYLE,generated_from:{hook,pillar,headline:slide.headline,body:slide.body,...(slide.hookScene?{hookScene:slide.hookScene}:{})},...(identity?{media_identity:identity}:{}),storage_policy:"supabase-only"}
   });
   const existingAssetIds=Array.isArray(metadata.media_assets)?metadata.media_assets:[];
   const {data:updated,error:updateError}=await supabase.from("social_posts").update({
