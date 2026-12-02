@@ -76,7 +76,7 @@ export const fluxSocialRenderStaticGraphic = task({
       // An uncertain attachment write must not delete a graphic the post now uses.
       const { data: latest, error: latestError } = await currentPost().maybeSingle();
       if (!latestError && assetId && latest?.metadata?.primary_asset_id === assetId) return { assetId };
-      if (!latestError && latest?.metadata?.primary_asset_id !== assetId) {
+      if (!latestError && (!assetId || latest?.metadata?.primary_asset_id !== assetId)) {
         if (assetId) await supabase.from("social_assets").delete().eq("organization_id", organizationId)
           .eq("brand_id", DAILY_BRAND).eq("post_id", postId).eq("id", assetId);
         if (path) await supabase.storage.from(BUCKET).remove([path]);
