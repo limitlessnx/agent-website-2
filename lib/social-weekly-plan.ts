@@ -56,8 +56,10 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   // A single image can replace a carousel slot only when the brand opts in.
   const imageCount = isFluxknight && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
   const queueStatic = imageCount === 1;
+  const memory = brand.visual_rules?.learning_memory;
+  const trustworthyMemory = latestMetrics.length >= 3 && memory?.status === "ready" && memory?.data_quality?.instagram_scoring === "saves_shares_per_reach";
   const planningBrand = { ...brand, visual_rules: { ...brand.visual_rules,
-    ...(isFluxknight && !latestMetrics.length ? { learning_memory: { status: "insufficient_data", planner_instruction: "No reliable Instagram engagement evidence. Do not invent or reuse old winners." } } : {}),
+    ...(isFluxknight && !trustworthyMemory ? { learning_memory: { status: "insufficient_data", planner_instruction: "No reliable Instagram engagement evidence. Do not invent or reuse old winners." } } : {}),
     weekly_context: { recent_posts: recentPosts, latest_metrics: latestMetrics,
       instruction: "Avoid repeated hooks and angles. Compare Instagram posts within the same format and similar age. Prefer saves and shares per person reached over raw likes. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
     ...(isFluxknight ? { weekly_format_guidance: queueStatic
