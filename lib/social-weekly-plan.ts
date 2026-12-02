@@ -21,7 +21,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   if (brandError) throw brandError;
   if (!brand) throw new Error("Create a Social Brand before generating content.");
   const realty=isRealtySocialBrand(brand);
-  const queueStatic = !realty && organizationId === DAILY_ORGANIZATION && brand.id === DAILY_BRAND;
+  const isFluxknight = !realty && organizationId === DAILY_ORGANIZATION && brand.id === DAILY_BRAND;
   if(realty){const readiness=await realtyBrandReadiness(supabase,brand);if(!readiness.ready)throw Error(readiness.blockers.join(" "));}
 
   const { data: existingPlan, error: existingPlanError } = await supabase
@@ -45,19 +45,25 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
     : { data: [], error: null };
   if (metricError) throw metricError;
   const latestMetrics = [...new Map((metricRows || []).slice().reverse().map((row) => [`${row.post_id}:${row.platform}`, row])).values()];
-  const isFluxknight = organizationId === "15046426-e520-438b-8694-7662a6986efb" && brand.id === "a330b65a-d5b2-45f3-b211-451616f2fa8d";
   const formatMix = isFluxknight ? socialWeeklyFormatMix(brand.metadata || {}, weekStart) : null;
+  // A single image can replace a carousel slot only when the brand opts in.
+  const imageCount = isFluxknight && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
+  const queueStatic = imageCount === 1;
   const planningBrand = { ...brand, visual_rules: { ...brand.visual_rules,
     weekly_context: { recent_posts: recentPosts, latest_metrics: latestMetrics,
       instruction: "Avoid repeated hooks and angles. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
-    ...(isFluxknight ? { weekly_format_guidance: formatMix
+    ...(isFluxknight ? { weekly_format_guidance: queueStatic
+      ? (formatMix ? "Create exactly three Instagram carousels, one standalone Instagram image (format image), and three narrated Instagram Reels (format reel). Keep the workflow demo as a Reel and keep the approved CTA." : "Create one standalone Instagram image (format image) and make the rest Instagram carousels. Keep the approved CTA.") + " All posts remain in human review. Do not invent results."
+      : formatMix
       ? "Create exactly four Instagram carousels and three narrated Instagram Reels (format reel). Make the workflow demo one of the Reels; vary industry coverage across the other formats. All seven retain Leo CTAs and relevant hashtags. Reels need structured illustrative diagrams, readable text and voiceover; use licensed brand background music when available. Never invent results. Human approval is required before scheduling or publishing."
       : "For this review batch use Instagram carousels. The workflow demo can be a step-by-step illustrative walkthrough with no invented results. Preserve human approval before scheduling or publishing." } : {}) } } as SocialBrand;
   const { plan, model } = await generateWeeklySocialPlan(planningBrand);
   if (isFluxknight) {
     const carousels = plan.posts.filter((post) => post.format === "carousel").length;
     const reels = plan.posts.filter((post) => post.format === "reel").length;
-    if (formatMix ? (plan.posts.length !== 7 || carousels !== 4 || reels !== 3) : carousels !== plan.posts.length) {
+    const images = plan.posts.filter((post) => post.format === "image").length;
+    if (images !== imageCount || (formatMix ? (plan.posts.length !== 7 || carousels !== 4 - imageCount || reels !== 3) : carousels !== plan.posts.length - imageCount)) {
+      if (queueStatic) throw new Error("Weekly review requires one standalone image in place of a carousel.");
       throw new Error(formatMix ? "Weekly review requires exactly four carousels and three narrated Reels." : "Weekly review batches currently require Instagram carousels.");
     }
     if (plan.posts.some((post) => post.platforms.some((platform) => platform !== "instagram"))) {
