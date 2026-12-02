@@ -3,10 +3,7 @@ import { defineConfig } from "@trigger.dev/sdk";
 // This configuration contains only the Flux Studio benchmark. Never point it
 // at the shared Fluxknight project: a production deployment replaces the task
 // image for the selected project.
-const project = process.env.FLUX_STUDIO_TRIGGER_PROJECT_REF ?? "";
-if (!/^proj_[a-z0-9]+$/.test(project) || project === "proj_ckweruqrgwndssqpjdvg") {
-  throw new Error("A separate Flux Studio Trigger.dev project reference is required");
-}
+const project = "proj_yovhjpcqrsdmltpuuysd";
 
 export default defineConfig({
   project,
