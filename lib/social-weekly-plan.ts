@@ -2,6 +2,7 @@ import {isRealtySocialBrand} from "@/lib/social-real-estate-policy";
 import {realtyBrandReadiness} from "@/lib/social-realty-brand";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tasks } from "@trigger.dev/sdk";
+import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
 import { socialWeeklyFormatMix } from "@/lib/social-week";
 import { generateWeeklySocialPlan } from "@/lib/social-ai";
 import type { SocialBrand } from "@/lib/social";
@@ -20,6 +21,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   if (brandError) throw brandError;
   if (!brand) throw new Error("Create a Social Brand before generating content.");
   const realty=isRealtySocialBrand(brand);
+  const queueStatic = !realty && organizationId === DAILY_ORGANIZATION && brand.id === DAILY_BRAND;
   if(realty){const readiness=await realtyBrandReadiness(supabase,brand);if(!readiness.ready)throw Error(readiness.blockers.join(" "));}
 
   const { data: existingPlan, error: existingPlanError } = await supabase
@@ -125,12 +127,13 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
         carousel_render_status: "queued",
         carousel_template: "fluxknight-social-carousel-v1",
       } : {}),
+      ...(post.format === "image" && queueStatic ? { static_graphic_status: "queued" } : {}),
       ...(post.format === "reel" && formatMix ? { reel_render_status: "queued", reel_audio_verified: false, reel_voice_review_status: "pending" } : {}),
     },
   }));
 
   const { data: createdPosts, error: postsError } = await supabase.from("social_posts")
-    .insert(posts).select("id,format");
+    .insert(posts).select("id,format,metadata");
   if (postsError) {
     await supabase.from("social_content_plans").delete().eq("organization_id", organizationId).eq("id", savedPlan.id);
     throw postsError;
@@ -139,21 +142,25 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   // Media preparation runs in the background and leaves each completed post in
   // Review. A queue failure must never discard the saved weekly plan.
   for (const created of createdPosts || []) {
-    if (created.format !== "carousel" && !(created.format === "reel" && formatMix)) continue;
+    if (created.format !== "carousel" && !(created.format === "reel" && formatMix) && !(created.format === "image" && queueStatic)) continue;
     try {
       const options = { idempotencyKey: `weekly-${created.format}:${created.id}` };
       if (created.format === "reel") {
         await tasks.trigger("flux-social-prepare-reel", { organizationId, postId: created.id }, options);
+      } else if (created.format === "image") {
+        await tasks.trigger("flux-social-render-static-graphic", { organizationId, postId: created.id }, options);
       } else {
         await tasks.trigger("flux-social-render-carousel", { organizationId, postId: created.id }, options);
       }
     } catch (queueError) {
       const message = queueError instanceof Error ? queueError.message : String(queueError);
-      const source = posts.find((post) => post.format === created.format)?.metadata || {};
+      const source = created.metadata || {};
       const { error: markError } = await supabase.from("social_posts").update({
         metadata: {
           ...source,
-          ...(created.format === "reel" ? { reel_render_status: "failed", reel_render_error: message } : {
+          ...(created.format === "reel" ? { reel_render_status: "failed", reel_render_error: message } : created.format === "image" ? {
+            static_graphic_status: "queue_failed", static_graphic_error: message,
+          } : {
             carousel_render_status: "queue_failed", carousel_render_error: message,
           }),
         },
