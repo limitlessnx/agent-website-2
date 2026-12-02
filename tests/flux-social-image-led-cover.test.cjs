@@ -24,3 +24,34 @@ test("standalone image copy is short, public-facing and scoped to the brand",asy
 test("standalone shares the hook renderer without a false swipe indicator and preserves approval safety",()=>{const s=fs.readFileSync(path.resolve(__dirname,"../lib/social-static-graphics.tsx"),"utf8");assert.match(s,/await generateStaticGraphicCopy/);assert.match(s,/await renderSlide/);assert.match(s,/standalone:true/);assert.match(s,/status:"review",approved_at:null/);assert.match(s,/eq\("updated_at",post.updated_at\)/);assert.doesNotMatch(s,/footer: objective/);assert.match(source,/input.standalone\?"Explore Fluxknight":"Swipe →"/);});
 
 test("expressive imagery is relevant, restrained and isolated from Realty",()=>{const p=carouselCoverPrompt(input);assert.match(p,/subtle, relatable visual humor/);assert.match(p,/only when it helps the headline/);assert.match(p,/Serious complaints, sensitive or high-stakes situations/);assert.match(p,/Vary gestures and subjects/);const realty=carouselCoverPrompt({...input,brandName:"Limitless Realty",identity:{}});assert.doesNotMatch(realty,/subtle, relatable visual humor/);assert.match(realty,/natural, dignified/);});
+
+test("the hook planner passes a concrete scene to the image generator and preserves existing brands",async()=>{
+  const {generateCarouselPlan}=mod.exports;
+  const prev=process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY="fixture";
+  const brief={title:"Missed bookings",hook:"Who answered?",caption:"Follow up on enquiries.",cta:"Learn more",contentPillar:"Hotels",objective:"Explain follow-up",creativeBrief:"",audience:"Hotel owners"};
+  const scene={setting:"Small hotel reception desk at check-in",action:"The guest reaches for the last room key as the receptionist answers a ringing phone",detail:"Three untouched call slips beside one remaining brass key"};
+  const slides=["hook","problem","insight","solution","cta"].map((type,i)=>({type,headline:i?"Reply while they are still waiting":"That last room has two buyers",body:"A guest is waiting for an answer.",visual:{layout:"callout",items:[]},hookScene:i?null:scene}));
+  const mock=(payload,check=()=>{})=>async(_url,init)=>{
+    check(JSON.parse(init.body));
+    return new Response(JSON.stringify({output_text:JSON.stringify({title:brief.title,slides:payload})}));
+  };
+  try {
+    const {plan}=await generateCarouselPlan(brief,mock(slides,body=>{
+      assert.match(JSON.stringify(body.input),/Slide two immediately pays off/);
+      assert.match(JSON.stringify(body.text),/hookScene/);
+    }));
+    assert.deepEqual(plan.slides[0].hookScene,scene);
+    assert.ok(plan.slides.slice(1).every(slide=>!slide.hookScene));
+    const prompt=carouselCoverPrompt({...input,slide:plan.slides[0]});
+    assert.ok(prompt.includes(scene.setting)&&prompt.includes(scene.action)&&prompt.includes(scene.detail));
+    assert.doesNotMatch(carouselCoverPrompt({...input,identity:{},slide:plan.slides[0]}),/brass key/);
+    for(const hookScene of [null,{setting:"office",action:"office",detail:"office"},{...scene,detail:"x".repeat(121)}]){
+      await assert.rejects(generateCarouselPlan(brief,mock([{...slides[0],hookScene},...slides.slice(1)])),/specific visual scene/);
+    }
+    const realty=await generateCarouselPlan({...brief,brandContext:{name:"Limitless Realty",editorialPolicy:"Only supported property information."}},mock(slides));
+    assert.ok(realty.plan.slides.every(slide=>!slide.hookScene));
+  } finally {
+    if(prev===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=prev;
+  }
+});
