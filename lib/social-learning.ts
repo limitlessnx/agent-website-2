@@ -164,8 +164,8 @@ export async function buildSocialLearningSnapshot(input: {
     const publishedAt = Date.parse(post?.published_at || "");
     const age = Date.parse(row.captured_at) - publishedAt;
     return row.platform === "instagram" && age >= 48 * 3600000 && age <= 14 * 24 * 3600000 &&
-      Math.max(n(row.reach), n(row.views)) > 0 &&
-      !row.metadata?.unavailable_metrics?.some(metric => metric === "shares" || metric === "saves");
+      n(row.reach) > 0 &&
+      !(Array.isArray(row.metadata?.unavailable_metrics) && row.metadata.unavailable_metrics.some(metric => metric === "shares" || metric === "saves"));
   }) : metricRows;
   const latestMetrics = latestByPostPlatform(evidenceRows);
   const scored: ScoredMetric[] = latestMetrics.flatMap((metric) => {
@@ -182,7 +182,7 @@ export async function buildSocialLearningSnapshot(input: {
     const engagementRate = engagements / denominator;
     const clickRate = clicks / denominator;
     const conversionRate = conversions / denominator;
-    const qualityScore = instagramEvidenceOnly ? ((n(metric.saves) + n(metric.shares)) / Math.max(reach || views, 1)) * 100 : engagementRate * 100 + clickRate * 150 + conversionRate * 300;
+    const qualityScore = instagramEvidenceOnly ? ((n(metric.saves) + n(metric.shares)) / Math.max(reach, 1)) * 100 : engagementRate * 100 + clickRate * 150 + conversionRate * 300;
     return [{
       postId: metric.post_id,
       platform: metric.platform,
@@ -249,7 +249,7 @@ export async function buildSocialLearningSnapshot(input: {
   } else {
     if (!instagramEvidenceOnly && formatSummary[0]) recommendations.push(`Test another variation of the strongest observed format (${formatSummary[0].format}) without copying the previous creative.`);
     if (!instagramEvidenceOnly && pillarSummary[0]) recommendations.push(`Keep the strongest observed pillar (${pillarSummary[0].pillar}) in the mix, but approach it from a new business situation or mechanism.`);
-    if (instagramEvidenceOnly) recommendations.push("Test fresh hook variations within the same Instagram format. Compare saves and shares per person reached or per view; do not compare formats or copy exact wording.");
+    if (instagramEvidenceOnly) recommendations.push("Test fresh hook variations within the same Instagram format. Compare saves and shares per person reached; do not compare formats or copy exact wording.");
     if (platformSummary[0]) recommendations.push(`Use ${platformSummary[0].platform} performance as a platform-specific signal rather than assuming the same creative works equally everywhere.`);
   }
   if (angleRepetition.overused_pillars.length > 0) recommendations.push(`Reduce repetition around overused pillars: ${angleRepetition.overused_pillars.map((item) => item.pillar).join(", ")}.`);
