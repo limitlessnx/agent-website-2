@@ -54,6 +54,7 @@ const ICON_BY_HREF: Record<string, ComponentType<{ size?: number }>> = {
   "/dashboard/email": MessageSquareText,
   "/dashboard/conversations": MessageSquareText,
   "/dashboard/social": Megaphone,
+  "/dashboard/flux-studio": Megaphone,
   "/dashboard/activity": Activity,
   "/dashboard/analytics": LineChart,
   "/dashboard/limitless/leads": Building2,

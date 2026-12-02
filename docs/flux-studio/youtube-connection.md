@@ -1,3 +1,11 @@
+# Flux Studio: internal Fluxknight home module (supersedes tenant pilot)
+
+The first channel is Limitlessmind Music (@Limitlessmindhaven). Access at /dashboard/flux-studio in the Fluxknight system context. No tenant registration or separate auth account. A live Supabase account with verified email and active platform_super_admins membership is required at each read and OAuth step; legacy cookie-only and tenant-owner sessions cannot authorize. Resolve the active organizations.slug=fluxknight row, never a caller-provided organization. Keep FLUX_STUDIO_YOUTUBE_ORG_ID bound to that verified home UUID. The existing callback path stays unchanged.
+
+Read-only connection only; existing state HMAC, PKCE, handle matching and Vault RPC remain. Old tenant page redirects to /portal and tenant actions reject. Existing tenant-owner control-plane and worker SQL proposals are NOT authorized for the home module; keep worker disabled and do not deploy those RPCs until explicit live platform-admin checks are designed and tested. No Leo mutation, uploads, publishing, multiple channel records or token refresh consumer yet. No schema or production rollout authorized by this commit. First validate isolated staging with synthetic admin and tenant fixtures, then install additive schema and enable the home workspace only after reviewed migration, Vault tests, build and security tests. Preview postbuild has unrelated production-capable actions; do not deploy with live external-service credentials until gated.
+
+## Original OAuth configuration reference (tenant language superseded above)
+
 # Flux Studio YouTube connection (read-only pilot)
 
 This draft adds an owner-only Google OAuth connection for one explicitly configured Flux Studio organization. It requests only `youtube.readonly`, uses state and PKCE, verifies that YouTube's `forHandle` result has the same channel ID as the channel selected during authorization, and stores the refresh credential through the existing server-only Vault RPC. It cannot upload, schedule, or publish. A successful OAuth response is not a publishing authorization.
