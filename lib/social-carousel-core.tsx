@@ -77,7 +77,7 @@ export function resolveCarouselHookScene(value: unknown): CarouselHookScene | nu
   const clean = (field: unknown, limit: number) =>
     typeof field === "string" && field.trim() && field.trim().length <= limit ? field.trim() : null;
   const scene = { setting: clean(setting, 120), action: clean(action, 180), detail: clean(detail, 120) };
-  if (!scene.setting || !scene.action || !scene.detail || new Set(Object.values(scene).map(v => v.toLowerCase())).size !== 3) return null;
+  if (!scene.setting || !scene.action || !scene.detail || new Set([scene.setting, scene.action, scene.detail].map(v => v.toLowerCase())).size !== 3) return null;
   return { setting: scene.setting, action: scene.action, detail: scene.detail };
 }
 
