@@ -19,8 +19,14 @@ function numeric(value: unknown) {
   return 0;
 }
 
-const valueOf = (items: unknown, name: string) => {
-  if (!Array.isArray(items)) return 0;
+function asReported(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+export const reportedMetaInsightValue = (items: unknown, name: string): number | null => {
+  if (!Array.isArray(items)) return null;
   const item = items.find(
     (entry) =>
       typeof entry === "object" &&
@@ -28,18 +34,18 @@ const valueOf = (items: unknown, name: string) => {
       (entry as Json).name === name,
   ) as Json | undefined;
 
-  if (!item) return 0;
+  if (!item) return null;
 
   const totalValue = item.total_value;
   if (typeof totalValue === "object" && totalValue) {
-    return numeric((totalValue as Json).value);
+    return asReported((totalValue as Json).value);
   }
 
   if (Array.isArray(item.values) && item.values[0]) {
-    return numeric((item.values[0] as Json).value);
+    return asReported((item.values[0] as Json).value);
   }
 
-  return numeric(item.value);
+  return asReported(item.value);
 };
 
 async function graph(
@@ -84,7 +90,7 @@ async function safeGraph(
   }
 }
 
-async function insightMetric(
+async function optionalInsightMetric(
   config: MetaConfig,
   path: string,
   metric: string,
@@ -96,7 +102,11 @@ async function insightMetric(
     period,
     ...extra,
   });
-  return result ? valueOf(result.data, metric) : 0;
+  return reportedMetaInsightValue(result?.data, metric);
+}
+
+async function insightMetric(...args: Parameters<typeof optionalInsightMetric>) {
+  return (await optionalInsightMetric(...args)) ?? 0;
 }
 
 export async function collectMetaAnalytics(input: {
@@ -104,6 +114,7 @@ export async function collectMetaAnalytics(input: {
   organizationId: string;
   brandId: string;
   config: MetaConfig;
+  strictInstagram?: boolean;
 }) {
   const capturedAt = new Date().toISOString();
 
@@ -116,6 +127,7 @@ export async function collectMetaAnalytics(input: {
   if (error) throw error;
 
   const postSamples: SocialPostMetricSample[] = [];
+  let skippedInstagramPosts = 0;
 
   for (const ref of refs || []) {
     if (ref.platform === "instagram") {
@@ -123,25 +135,25 @@ export async function collectMetaAnalytics(input: {
         safeGraph(input.config, ref.external_post_id, {
           fields: "id,media_type,like_count,comments_count",
         }),
-        insightMetric(
+        optionalInsightMetric(
           input.config,
           `${ref.external_post_id}/insights`,
           "views",
           "lifetime",
         ),
-        insightMetric(
+        optionalInsightMetric(
           input.config,
           `${ref.external_post_id}/insights`,
           "reach",
           "lifetime",
         ),
-        insightMetric(
+        optionalInsightMetric(
           input.config,
           `${ref.external_post_id}/insights`,
           "shares",
           "lifetime",
         ),
-        insightMetric(
+        optionalInsightMetric(
           input.config,
           `${ref.external_post_id}/insights`,
           "saved",
@@ -149,21 +161,26 @@ export async function collectMetaAnalytics(input: {
         ),
       ]);
 
+      if (input.strictInstagram && views === null && reach === null) {
+        skippedInstagramPosts++;
+        continue;
+      }
       postSamples.push({
         postId: ref.post_id,
         platform: "instagram",
         capturedAt,
         externalSnapshotKey: `instagram:${ref.external_post_id}:${capturedAt.slice(0, 13)}`,
-        views,
-        reach,
+        views: views ?? 0,
+        reach: reach ?? 0,
         likes: numeric(media?.like_count),
         comments: numeric(media?.comments_count),
-        shares,
-        saves,
+        shares: shares ?? 0,
+        saves: saves ?? 0,
         metadata: {
           external_post_id: ref.external_post_id,
           external_account_id: ref.external_account_id || null,
           media_type: media?.media_type || null,
+          ...(input.strictInstagram ? { unavailable_metrics: Object.entries({ views, reach, shares, saves }).filter(([, value]) => value === null).map(([metric]) => metric) } : {}),
           meta_metric_generation: "2026_current",
         },
       });
@@ -332,7 +349,7 @@ export async function collectMetaAnalytics(input: {
     });
   }
 
-  return { postSamples, accountSamples, capturedAt };
+  return { postSamples, accountSamples, capturedAt, skippedInstagramPosts };
 }
 
 export async function metaConfigFromIntegration(
