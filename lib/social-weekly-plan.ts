@@ -40,18 +40,26 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
     .order("created_at", { ascending: false }).limit(30);
   if (recentError) throw recentError;
   const { data: metricRows, error: metricError } = recentPosts?.length
-    ? await supabase.from("social_post_metrics").select("post_id,platform,captured_at,impressions,reach,views,likes,comments,shares,saves,clicks,conversions,revenue_attributed")
+    ? await supabase.from("social_post_metrics").select("post_id,platform,captured_at,impressions,reach,views,likes,comments,shares,saves,clicks,conversions,revenue_attributed,metadata")
       .eq("organization_id", organizationId).in("post_id", recentPosts.map((post) => post.id)).order("captured_at", { ascending: false }).limit(250)
     : { data: [], error: null };
   if (metricError) throw metricError;
-  const latestMetrics = [...new Map((metricRows || []).slice().reverse().map((row) => [`${row.post_id}:${row.platform}`, row])).values()];
+  const published = new Map((recentPosts || []).filter(post => post.status === "published" && post.published_at).map(post => [post.id, Date.parse(post.published_at)]));
+  const evidenceRows = isFluxknight ? (metricRows || []).filter(row => {
+    const age = Date.parse(row.captured_at) - (published.get(row.post_id) ?? NaN);
+    return row.platform === "instagram" && age >= 48 * 3600000 && age <= 14 * 24 * 3600000 &&
+      Number(row.reach || 0) > 0 &&
+      !(Array.isArray(row.metadata?.unavailable_metrics) && row.metadata.unavailable_metrics.some((metric: string) => metric === "shares" || metric === "saves"));
+  }) : metricRows || [];
+  const latestMetrics = [...new Map(evidenceRows.slice().reverse().map(row => [`${row.post_id}:${row.platform}`, row])).values()];
   const formatMix = isFluxknight ? socialWeeklyFormatMix(brand.metadata || {}, weekStart) : null;
   // A single image can replace a carousel slot only when the brand opts in.
   const imageCount = isFluxknight && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
   const queueStatic = imageCount === 1;
   const planningBrand = { ...brand, visual_rules: { ...brand.visual_rules,
+    ...(isFluxknight && !latestMetrics.length ? { learning_memory: { status: "insufficient_data", planner_instruction: "No reliable Instagram engagement evidence. Do not invent or reuse old winners." } } : {}),
     weekly_context: { recent_posts: recentPosts, latest_metrics: latestMetrics,
-      instruction: "Avoid repeated hooks and angles. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
+      instruction: "Avoid repeated hooks and angles. Compare Instagram posts within the same format and similar age. Prefer saves and shares per person reached over raw likes. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
     ...(isFluxknight ? { weekly_format_guidance: queueStatic
       ? (formatMix ? "Create exactly three Instagram carousels, one standalone Instagram image (format image), and three narrated Instagram Reels (format reel). Keep the workflow demo as a Reel and keep the approved CTA." : "Create one standalone Instagram image (format image) and make the rest Instagram carousels. Keep the approved CTA.") + " All posts remain in human review. Do not invent results."
       : formatMix
