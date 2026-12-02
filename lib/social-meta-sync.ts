@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
 import { collectMetaAnalytics, metaConfigFromIntegration } from "@/lib/social-meta-analytics";
 import { ingestSocialMetricBatch } from "@/lib/social-metric-ingestion";
 import { buildSocialLearningSnapshot } from "@/lib/social-learning";
@@ -13,11 +14,13 @@ export async function runMetaAnalyticsSync(input: {
     input.organizationId,
   );
 
+  const strictInstagram = input.organizationId === DAILY_ORGANIZATION && input.brandId === DAILY_BRAND;
   const collected = await collectMetaAnalytics({
     supabase: input.supabase,
     organizationId: input.organizationId,
     brandId: input.brandId,
     config,
+    strictInstagram,
   });
 
   const ingestion = await ingestSocialMetricBatch({
@@ -31,6 +34,7 @@ export async function runMetaAnalyticsSync(input: {
       source: "meta_graph_api",
       captured_at: collected.capturedAt,
       api_version: config.apiVersion,
+      ...(strictInstagram ? { instagram_posts_without_exposure: collected.skippedInstagramPosts } : {}),
     },
   });
 
@@ -50,6 +54,7 @@ export async function runMetaAnalyticsSync(input: {
       capturedAt: collected.capturedAt,
       postSamples: collected.postSamples.length,
       accountSamples: collected.accountSamples.length,
+      ...(strictInstagram ? { instagramPostsWithoutExposure: collected.skippedInstagramPosts } : {}),
     },
   };
 }
