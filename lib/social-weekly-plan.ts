@@ -3,6 +3,8 @@ import {realtyBrandReadiness} from "@/lib/social-realty-brand";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tasks } from "@trigger.dev/sdk";
 import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
+import { researchFluxInstagramNiche } from "@/lib/social-instagram-niche";
+import { collectFluxTrendIdeas, fluxWeeklyExperiment } from "@/lib/social-editorial-experiments";
 import { socialWeeklyFormatMix } from "@/lib/social-week";
 import { generateWeeklySocialPlan } from "@/lib/social-ai";
 import type { SocialBrand } from "@/lib/social";
@@ -58,9 +60,13 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   const queueStatic = imageCount === 1;
   const memory = brand.visual_rules?.learning_memory;
   const trustworthyMemory = latestMetrics.length >= 3 && memory?.status === "ready" && memory?.data_quality?.instagram_scoring === "saves_shares_per_reach";
+  const [nicheResearch, trendIdeas] = isFluxknight ? await Promise.all([researchFluxInstagramNiche({supabase,organizationId,handles:brand.metadata?.instagram_niche_handles}),collectFluxTrendIdeas(new Date())]) : [null, []] as const;
+  const experiment = isFluxknight ? fluxWeeklyExperiment(weekStart, trustworthyMemory, [...trendIdeas]) : null;
   const planningBrand = { ...brand, visual_rules: { ...brand.visual_rules,
     ...(isFluxknight && !trustworthyMemory ? { learning_memory: { status: "insufficient_data", planner_instruction: "No reliable Instagram engagement evidence. Do not invent or reuse old winners." } } : {}),
     weekly_context: { recent_posts: recentPosts, latest_metrics: latestMetrics,
+      ...(nicheResearch ? { instagram_niche_research: nicheResearch } : {}),
+      ...(experiment ? { instagram_editorial_experiment: experiment } : {}),
       instruction: "Avoid repeated hooks and angles. Compare Instagram posts within the same format and similar age. Prefer saves and shares per person reached over raw likes. Treat small samples as exploratory; do not infer sales or revenue without tracked attribution." },
     ...(isFluxknight ? { weekly_format_guidance: queueStatic
       ? (formatMix ? "Create exactly three Instagram carousels, one standalone Instagram image (format image), and three narrated Instagram Reels (format reel). Keep the workflow demo as a Reel and keep the approved CTA." : "Create one standalone Instagram image (format image) and make the rest Instagram carousels. Keep the approved CTA.") + " All posts remain in human review. Do not invent results."
@@ -82,6 +88,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
   }
   if(realty && (plan.posts.length!==7||plan.posts.some(post=>post.format!=="carousel"||post.platforms.some(platform=>platform!=="instagram")||!post.source_links?.length)))throw Error("Limitless Realty needs seven sourced Instagram carousels.");
   const generatedAt = new Date().toISOString();
+  const experimentIndex = experiment ? plan.posts.findIndex(post => post.format === "carousel" || post.format === "image") : -1;
 
   const { data: savedPlan, error: planError } = await supabase
     .from("social_content_plans")
@@ -97,7 +104,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
       },
       model,
       generated_at: generatedAt,
-      metadata: { source: "flux_social_ai", phase: "3.1", post_count: plan.posts.length, ...(formatMix ? { format_mix: formatMix } : {}) },
+      metadata: { source: "flux_social_ai", phase: "3.1", post_count: plan.posts.length, ...(nicheResearch ? { instagram_niche_research: nicheResearch } : {}), ...(experiment ? { instagram_editorial_experiment: experiment } : {}), ...(formatMix ? { format_mix: formatMix } : {}) },
     })
     .select("id")
     .single();
@@ -135,6 +142,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
     media: [],
     metadata: {
       ai_generated: true,
+      ...(experiment && index === experimentIndex ? { instagram_editorial_experiment: { id: experiment.id, mode: experiment.mode, variable: experiment.variable, inspiration: experiment.inspiration } } : {}),
       ...(realty ? {requires_human_review:true,popularity_verified:false,generation_mode:"weekly_research"} : {}),
       model,
       generation_phase: "3.1",
