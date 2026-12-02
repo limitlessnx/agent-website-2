@@ -217,7 +217,7 @@ export const fluxSocialRenderReel = task({
             illustrative_scenarios_allowed: true,
             render_machine: "large-1x",
             render_concurrency: 1,
-            voice_profile: musicOnly ? null : "standard-male",
+            ...(musicOnly ? {voice_profile: null} : {voice_profile: "standard-male"}),
             audio_mode: musicOnly ? "music_only" : "narrated",
             voice_track_asset_ids: narration.clips.map((clip) => clip.assetId),
             audio_codec: mediaInfo.audioCodec,
