@@ -1,7 +1,10 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-const SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
+export const YOUTUBE_SCOPES = `${READ_SCOPE} ${UPLOAD_SCOPE}`;
+const LIVE_CALLBACK = "https://fluxknight.space/api/flux-studio/youtube/callback";
 const TTL = 10 * 60 * 1000;
 
 type OAuthConfig = { clientId: string; clientSecret: string; callback: string; stateKey: string; handle: string; orgId: string };
@@ -15,6 +18,7 @@ export function youtubeConfig(): OAuthConfig {
   if (process.env.FLUX_STUDIO_YOUTUBE_ENABLED !== "true" || !clientId || !clientSecret || !callback || !stateKey || Buffer.byteLength(stateKey) < 32 || !handle || !/^@[A-Za-z0-9._-]{3,30}$/.test(handle) || !orgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId)) throw new Error("YouTube connection is not configured");
   const url = new URL(callback);
   if ((url.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && url.hostname === "localhost" && url.protocol === "http:")) || url.username || url.password || url.search || url.hash || url.pathname !== "/api/flux-studio/youtube/callback") throw new Error("Invalid YouTube callback configuration");
+  if (callback !== LIVE_CALLBACK || handle.toLowerCase() !== "@limitlessmindhaven" || process.env.FLUX_STUDIO_YOUTUBE_PUBLISHER_READY !== "true") throw new Error("Production YouTube publishing is not ready");
   return {clientId, clientSecret, callback, stateKey, handle, orgId};
 }
 function sign(value: string, key: string) { return createHmac("sha256", key).update(value).digest("base64url"); }
@@ -25,7 +29,7 @@ export function createYouTubeAuthorization(org: string, user: string) {
   const payload = Buffer.from(JSON.stringify({time: Date.now(), nonce: randomBytes(24).toString("base64url")})).toString("base64url");
   const state = payload + "." + sign(payload + "." + org + "." + user, config.stateKey);
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  for (const [key, value] of Object.entries({client_id:config.clientId, redirect_uri:config.callback, response_type:"code", scope:SCOPE, access_type:"offline", prompt:"consent", state, code_challenge:createHash("sha256").update(verifier).digest("base64url"), code_challenge_method:"S256"})) url.searchParams.set(key,value);
+  for (const [key, value] of Object.entries({client_id:config.clientId, redirect_uri:config.callback, response_type:"code", scope:YOUTUBE_SCOPES, access_type:"offline", prompt:"consent", state, code_challenge:createHash("sha256").update(verifier).digest("base64url"), code_challenge_method:"S256"})) url.searchParams.set(key,value);
   return {url: url.toString(), state, verifier};
 }
 export function verifyYouTubeState(state: string, cookie: string, org: string, user: string) {
@@ -46,7 +50,7 @@ export async function exchangeAndVerifyYouTube(code: string, verifier: string) {
   const config=youtubeConfig();
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,code_verifier:verifier,client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.callback,grant_type:"authorization_code"}),cache:"no-store",signal:AbortSignal.timeout(15000)});
   const token=await tokenResponse.json();
-  if(!tokenResponse.ok || typeof token.access_token!=="string" || typeof token.refresh_token!=="string" || typeof token.scope!=="string" || !token.scope.split(/\s+/).includes(SCOPE)) throw new Error("Authorization did not grant offline read access");
+  if(!tokenResponse.ok || typeof token.access_token!=="string" || typeof token.refresh_token!=="string" || typeof token.scope!=="string" || !YOUTUBE_SCOPES.split(" ").every(scope=>token.scope.split(/\s+/).includes(scope))) throw new Error("Authorization did not grant offline channel read and upload access");
   const get=async (filter:string) => {
     const response=await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&"+filter,{headers:{Authorization:"Bearer "+token.access_token},cache:"no-store",signal:AbortSignal.timeout(15000)});
     const body=await response.json();
@@ -57,5 +61,5 @@ export async function exchangeAndVerifyYouTube(code: string, verifier: string) {
   const id=target.length===1 && typeof target[0].id==="string" ? target[0].id : "";
   const match=mine.find(item=>item.id===id);
   if (!id || !match || !/^UC[A-Za-z0-9_-]{22}$/.test(id)) throw new Error("Authorized channel does not match the requested channel");
-  return {channelId:id, title:typeof match.snippet?.title==="string" ? match.snippet.title : "", handle:config.handle, refreshToken:token.refresh_token, scope:SCOPE};
+  return {channelId:id, title:typeof match.snippet?.title==="string" ? match.snippet.title : "", handle:config.handle, refreshToken:token.refresh_token, scope:YOUTUBE_SCOPES};
 }

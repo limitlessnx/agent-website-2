@@ -34,7 +34,7 @@ export async function GET(request:NextRequest) {
       if(error || !data) throw new Error("Integration unavailable");
       id=data.id;
     }
-    const {error}=await (admin as any).rpc("upsert_integration_credentials",{p_integration_id:id,p_credentials:{refresh_token:channel.refreshToken,scope:channel.scope},p_configuration:{channel_id:channel.channelId,channel_title:channel.title,channel_handle:channel.handle,access:"read_only",publishing_enabled:false},p_actor_email:session.email});
+    const {error}=await (admin as any).rpc("upsert_integration_credentials",{p_integration_id:id,p_credentials:{refresh_token:channel.refreshToken,scope:channel.scope},p_configuration:{channel_id:channel.channelId,channel_title:channel.title,channel_handle:channel.handle,access:"channel_upload",publishing_enabled:false},p_actor_email:session.email});
     if(error) throw new Error("Credential storage unavailable");
     return finish(request,"connected");
   } catch { return finish(request,"failed"); }

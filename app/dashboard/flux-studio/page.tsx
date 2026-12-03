@@ -12,8 +12,8 @@ export default async function FluxStudioHome({searchParams}:{searchParams:Promis
   const canConnect=studio.state==="ready" && (()=>{try{return youtubeConfig().orgId===studio.actor.organizationId;}catch{return false;}})();
   return <main className="admin-page">
     <section className="portal-command-hero"><div><p className="portal-kicker">Fluxknight · Internal media studio</p><h1>Flux Studio</h1><p>Limitlessmind Music · Personal channel production workspace</p></div><Link href="/dashboard/platform">Platform Control Center</Link></section>
-    <section className="portal-card"><h2>YouTube connection</h2><p>Read-only channel verification. Uploading and publishing are not enabled.</p>
-      <p role="status">{studio.state==="ready" && studio.youtubeVerified?"Channel verified; read-only authorization saved.":youtube?"Authorization not completed or not yet verified.":canConnect?"Ready to authorize the configured channel.":"Connection unavailable until the workspace and OAuth configuration are verified."}</p>
+    <section className="portal-card"><h2>YouTube connection</h2><p>Connect Limitlessmindhaven once on the production site. Google will request channel verification and upload access together.</p>
+      <p role="status">{studio.state==="ready" && studio.youtubeVerified?"Channel authorization saved. Publishing activation is separate.":youtube?"Authorization not completed or not yet verified.":canConnect?"Ready to authorize the configured channel.":"Connection is off until the production publisher and OAuth settings are ready."}</p>
       <form method="post" action="/api/flux-studio/youtube/connect"><button className="portal-button" type="submit" disabled={!canConnect}>Connect YouTube</button></form>
     </section>
     {studio.state==="ready"?<>
