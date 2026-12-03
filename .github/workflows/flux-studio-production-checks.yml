@@ -1,0 +1,24 @@
+name: Flux Studio production release checks
+on:
+  push:
+    branches: [feat/flux-studio-production-youtube]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/flux-studio*'
+      - 'app/api/flux-studio/**'
+      - 'app/dashboard/flux-studio/**'
+      - 'tests/flux-studio*'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: ./node_modules/.bin/tsc --noEmit
+      - run: node --test tests/flux-studio-home.test.cjs tests/flux-studio-youtube.test.cjs tests/flux-studio-upload.test.cjs

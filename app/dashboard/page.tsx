@@ -38,6 +38,7 @@ export default async function DashboardPage() {
         xposureDashboard={scope.kind === "tenant" && scope.slug === "xposure"}
         limitlessDashboard={snapshot.limitlessDashboard}
         realEstateWorkspace={realEstateWorkspace}
+        showFluxStudio={scope.kind === "system" && scope.systemId === "fluxknight"}
       />
     </main>
   );

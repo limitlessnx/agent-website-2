@@ -25,6 +25,7 @@ import type { LimitlessDashboardData, OrganizationOperationalItem } from "@/lib/
 import { formatNaira } from "@/lib/limitless-payments";
 import { realEstateWorkspacePaths, type RealEstateSurface } from "@/lib/real-estate-workspace";
 import styles from "./DashboardHomeExperience.module.css";
+import FluxStudioLaunchCard from "@/components/admin/FluxStudioLaunchCard";
 import RevenueHero from "./RevenueHero";
 import XposureStudioOverview from "./XposureStudioOverview";
 
@@ -110,7 +111,7 @@ function LegacyOrganizationView({ metrics, notices, agents, isGencouv }: { metri
 }
 
 export default function DashboardHomeExperience({
-  name, workspaceName, health, metrics, notices, agents, activity, conversations, limitlessDashboard, xposureDashboard, realEstateWorkspace, surface = "dashboard",
+  name, workspaceName, health, metrics, notices, agents, activity, conversations, limitlessDashboard, xposureDashboard, realEstateWorkspace, showFluxStudio = false, surface = "dashboard",
 }: {
   surface?: RealEstateSurface;
   name: string;
@@ -124,6 +125,7 @@ export default function DashboardHomeExperience({
   limitlessDashboard?: LimitlessDashboardData;
   xposureDashboard?: boolean;
   realEstateWorkspace?: boolean;
+  showFluxStudio?: boolean;
 }) {
   const paths = realEstateWorkspacePaths(surface);
   const healthy = health === "Operational";
@@ -142,6 +144,7 @@ export default function DashboardHomeExperience({
         {maia ? <Link href={maia.href} className={styles.maiaCard}><span className={styles.maiaAvatar}><Bot size={20} /></span><span><strong>{maia.name}</strong><small>{limitless ? `${workspaceName || name} assistant · ` : ""}{maia.status === "live" ? "Configured" : maia.status}</small></span><ChevronRight size={18} /></Link> : null}
       </header>
 
+      {showFluxStudio && surface === "dashboard" ? <FluxStudioLaunchCard /> : null}
       {xposureDashboard ? (
         <XposureStudioOverview workspaceName={workspaceName || name} metrics={metrics} notices={notices} agents={agents} conversations={conversations || []} activity={activity} />
       ) : limitless ? (
