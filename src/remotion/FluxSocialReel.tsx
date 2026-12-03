@@ -11,6 +11,7 @@ export type FluxSocialReelProps = {
   website?: string;
   narrationClips?: Array<{ sceneIndex: number; signedUrl: string; durationSeconds: number }>;
   musicUrl?: string | null;
+  musicOnly?: boolean;
   captionsEnabled?: boolean;
 };
 
@@ -45,7 +46,7 @@ function ReelScene({ plan, sceneIndex, captionsEnabled }: { plan: ReelPlan; scen
   );
 }
 
-export const FluxSocialReel: React.FC<FluxSocialReelProps> = ({ plan, logoUrl, brandName, website = "Fluxknight.space", narrationClips = [], musicUrl = null, captionsEnabled = false }) => {
+export const FluxSocialReel: React.FC<FluxSocialReelProps> = ({ plan, logoUrl, brandName, website = "Fluxknight.space", narrationClips = [], musicUrl = null, musicOnly = false, captionsEnabled = false }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "#050507", fontFamily: "Arial, Helvetica, sans-serif" }}>
@@ -65,7 +66,7 @@ export const FluxSocialReel: React.FC<FluxSocialReelProps> = ({ plan, logoUrl, b
           </Sequence>
         );
       })}
-      {musicUrl ? <Audio src={musicUrl} loop volume={0.12} /> : null}
+      {musicUrl ? <Audio src={musicUrl} loop volume={musicOnly && narrationClips.length === 0 ? 0.85 : 0.12} /> : null}
       <div style={{ position: "absolute", top: 52, left: 52, right: 52, display: "flex", justifyContent: "space-between", alignItems: "center", zIndex: 10 }}>
         {/* Canonical logo asset only. Never redraw the logo in Remotion. */}
         <div style={{ width: 210, height: 148, display: "flex", alignItems: "center", justifyContent: "flex-start" }}><Img src={logoUrl} alt={`${brandName} logo`} style={{ width: "100%", height: "100%", objectFit: "contain", objectPosition: "left center" }} /></div>
