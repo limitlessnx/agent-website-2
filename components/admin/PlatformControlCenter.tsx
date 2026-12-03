@@ -3,6 +3,7 @@ import { PageHeader, DashboardCard, CardHeader, MetricCard, StatusBadge, Button,
 import type { AdminControlCenter, Evidence, OperationSummary } from "@/lib/admin-control-center";
 import { organizationCategory, isOrganizationId } from "@/lib/organization-context-catalog";
 import styles from "./ControlCenter.module.css";
+import FluxStudioLaunchCard from "@/components/admin/FluxStudioLaunchCard";
 
 function OperationsEvidence({ title, source, href, description }: { title: string; source: Evidence<OperationSummary>; href: string; description: string }) {
   const failures = source.rows.filter(row => ["failed", "error", "timeout", "transfer_failed"].includes(row.status));
@@ -17,12 +18,13 @@ function OperationsEvidence({ title, source, href, description }: { title: strin
   </DashboardCard>;
 }
 
-export default function PlatformControlCenter({ data }: { data: AdminControlCenter }) {
+export default function PlatformControlCenter({ data, showFluxStudio = false }: { data: AdminControlCenter; showFluxStudio?: boolean }) {
   const orgs = data.organizations;
   const failures = data.jobs.rows.filter(row => row.status === "failed");
   const attention = data.integrations.rows.filter(row => ["error", "authentication_failed", "disconnected"].includes(row.status));
   return <main className="admin-page dashboard-v2-page"><div className={styles.stack}>
     <PageHeader kicker="Platform administration" title="Super Admin Control Center" description="Review organization context, provisioning evidence and operational failures. Workspace selection does not grant tenant membership." actions={<Button href="/dashboard/organizations">Manage organizations</Button>} />
+    {showFluxStudio ? <FluxStudioLaunchCard/> : null}
     <div className="admin-metric-grid">
       <MetricCard label="Organizations in sample" value={orgs.available ? `${orgs.rows.length}${orgs.truncated ? "+" : ""}` : "—"} detail={orgs.available ? `${orgs.rows.filter(row => organizationCategory(row.slug) === "internal").length} internal · latest 100 organizations` : "Registry unavailable"} />
       <MetricCard label="Failed provisioning jobs" value={data.jobs.available ? failures.length : "—"} detail="Latest 100 jobs · all recorded dates" />
