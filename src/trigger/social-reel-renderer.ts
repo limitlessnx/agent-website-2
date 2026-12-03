@@ -148,6 +148,7 @@ export const fluxSocialRenderReel = task({
       plan: narration.plan,
       narrationClips: narration.clips.map(({ sceneIndex, durationSeconds, signedUrl }) => ({ sceneIndex, durationSeconds, signedUrl })),
       musicUrl: music?.signedUrl ?? null,
+      musicOnly,
       captionsEnabled: false,
       logoUrl: signedLogo.signedUrl,
       brandName: brand.name,
