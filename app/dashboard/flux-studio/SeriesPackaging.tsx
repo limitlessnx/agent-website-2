@@ -33,7 +33,7 @@ async function thumbnail(file:File,key:SeriesKey,theme:string){
   }finally{v.removeAttribute("src");v.load();URL.revokeObjectURL(url);}
 }
 export default function SeriesPackaging({file,onApply,disabled}:{file:File|null;onApply:(pack:Pack,jpeg:Blob)=>void;disabled:boolean}){
-  const [key,setKey]=useState<SeriesKey>("night-study"),[theme,setTheme]=useState(""),[busy,setBusy]=useState(false);
+  const [key,setKey]=useState<SeriesKey>("three-am"),[theme,setTheme]=useState(""),[busy,setBusy]=useState(false);
   const [draft,setDraft]=useState<Awaited<ReturnType<typeof thumbnail>>|null>(null),[preview,setPreview]=useState(""),[notice,setNotice]=useState("");
   const readyDraft=draft&&draft.pack.headline===theme.trim().replace(/\s+/g," ").toLocaleUpperCase("en");
   useEffect(()=>{if(!draft)return;const p=URL.createObjectURL(draft.jpeg);setPreview(p);return()=>URL.revokeObjectURL(p);},[draft]);
