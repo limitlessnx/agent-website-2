@@ -46,7 +46,7 @@ begin
 end $$;
 insert into storage.objects values ('00000000-0000-0000-0000-000000000021','flux-studio-video-queue'),('00000000-0000-0000-0000-000000000022','unrelated');
 set local role authenticated;
-do $
+do $bucket$
 begin
   if (select count(*) from storage.objects) <> 1 or exists(select 1 from storage.objects where bucket_id='flux-studio-video-queue') then
     raise exception 'private bucket visible to browser role'; end if;
@@ -55,7 +55,7 @@ begin
     raise exception 'browser insert permitted';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $bucket$;
 reset role;
 set local role service_role;
 do $$
