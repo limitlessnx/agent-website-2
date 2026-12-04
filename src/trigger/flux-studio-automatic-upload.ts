@@ -1,4 +1,4 @@
-import { idempotencyKeys,schedules,task,tasks } from "@trigger.dev/sdk/v3";
+import { idempotencyKeys,task,tasks } from "@trigger.dev/sdk/v3";
 
 // Vercel owns YouTube and Supabase secrets. Trigger knows only its service auth.
 const route = "https://fluxknight.space/api/cron/flux-studio-automatic-upload";
@@ -32,9 +32,9 @@ async function dispatch(previous?: Continuation) {
   return result;
 }
 
-export const fluxStudioAutomaticUpload = schedules.task({
+export const fluxStudioAutomaticUpload = task({
   id:"flux-studio-automatic-upload",
-  // Attach only to the verified production plan. Deployment creates no cron.
+  // Dispatch this task from the verified plan. There is no separate schedule.
   maxDuration:300,retry:{maxAttempts:1},run:async()=>dispatch(),
 });
 
