@@ -1,12 +1,35 @@
 import { getSocialReviewReadiness } from "@/lib/social-review-readiness";
 import type { SocialPostFormat } from "@/lib/social";
 
+export const SCENE_LED_CAROUSEL_COVER = "fluxknight-image-led-scene-v1";
 export const DAILY_SOURCE = "fluxknight-daily-instagram-v1";
 export const DAILY_ORGANIZATION = "15046426-e520-438b-8694-7662a6986efb";
 export const DAILY_BRAND = "a330b65a-d5b2-45f3-b211-451616f2fa8d";
 export type DailyPolicy = { enabled: true; timezone: "Africa/Lagos"; local_time: "18:00"; enabled_at: string; minimum_week_start: string };
 export type DailyPost = { id: string; organization_id: string; brand_id: string; status: string; approved_at: string | null; published_at: string | null; format: SocialPostFormat; platforms: string[]; content: Record<string, unknown>; metadata: Record<string, unknown>; created_at: string };
 export type DailySchedule = { id: string; post_id: string; scheduled_for: string; status: string; claimed_at: string | null; metadata: Record<string, unknown> };
+
+// This mode is only read for the production Fluxknight Instagram brand.
+export function carouselOnlyPublishing(metadata: Record<string, unknown> | null | undefined) {
+  return metadata?.carousel_only_publishing === true;
+}
+
+export function carouselHookScene(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const scene = value as Record<string, unknown>;
+  const fields = ["setting", "action", "detail"].map((key) => {
+    const field = scene[key];
+    return typeof field === "string" ? field.trim() : "";
+  });
+  return fields.every(Boolean) && new Set(fields.map((field) => field.toLowerCase())).size === 3 ? JSON.stringify(fields) : null;
+}
+
+export function updatedCarouselScene(post: Pick<DailyPost, "format" | "metadata">) {
+  if (post.format !== "carousel") return null;
+  const plan = post.metadata?.carousel_plan as { slides?: { type?: string; hookScene?: unknown }[] } | undefined;
+  const hook = Array.isArray(plan?.slides) ? plan.slides[0] : undefined;
+  return hook?.type === "hook" ? carouselHookScene(hook.hookScene) : null;
+}
 
 export function dailyPolicy(metadata: Record<string, unknown>): DailyPolicy | null {
   const value = metadata.daily_publishing as Partial<DailyPolicy> | undefined;
