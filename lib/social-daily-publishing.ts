@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DAILY_BRAND, DAILY_ORGANIZATION, DAILY_SOURCE, dailyPolicy, dayBounds, eligibleDailyPost, lagosDay, planDailySlots, sameApproval, type DailyPost, type DailySchedule } from "@/lib/social-daily-policy";
+import { DAILY_BRAND, DAILY_ORGANIZATION, DAILY_SOURCE, carouselOnlyPublishing, updatedCarouselScene, dailyPolicy, dayBounds, eligibleDailyPost, lagosDay, planDailySlots, sameApproval, type DailyPost, type DailySchedule } from "@/lib/social-daily-policy";
 
 export async function runDailyPublishing(db: SupabaseClient, now: Date, scheduleOnly: boolean, dispatch: (scheduleId: string) => Promise<unknown>) {
   const { data: brand, error: brandError } = await db.from("social_brands").select("metadata")
     .eq("organization_id", DAILY_ORGANIZATION).eq("id", DAILY_BRAND).single();
   if (brandError) throw brandError;
   const policy = dailyPolicy(brand.metadata || {});
+  const carouselOnly = carouselOnlyPublishing(brand.metadata);
   const automationEnabled = brand.metadata?.automatic_approval?.enabled === true;
   const autoPaused = (post?: DailyPost | null) => {
     const decision = post?.metadata?.automatic_approval as { policy?:string;method?:string } | undefined;
@@ -53,7 +54,10 @@ export async function runDailyPublishing(db: SupabaseClient, now: Date, schedule
     if (error) throw error;
     schedule.status = nextStatus;
   }
-  const assignments = planDailySlots(eligible.filter(post => !autoPaused(post) && !heldByGate(post)), schedules, policy, now, (publishedResult.data || []).map((post) => lagosDay(new Date(post.published_at))));
+  const existingQueue = new Set(schedules.filter(schedule => ["pending", "claimed", "completed"].includes(schedule.status)).map(schedule => schedule.post_id));
+  const eligibleForNewSlots = (post: DailyPost) => !carouselOnly || existingQueue.has(post.id) ||
+    (post.platforms.length === 1 && post.platforms[0] === "instagram" && Boolean(updatedCarouselScene(post)));
+  const assignments = planDailySlots(eligible.filter(post => eligibleForNewSlots(post) && !autoPaused(post) && !heldByGate(post)), schedules, policy, now, (publishedResult.data || []).map((post) => lagosDay(new Date(post.published_at))));
   const booked: Array<{ postId: string; scheduledFor: string }> = [];
   for (const assignment of assignments) {
     const { post, scheduledFor, existing } = assignment;
