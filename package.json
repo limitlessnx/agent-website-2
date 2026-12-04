@@ -68,6 +68,7 @@
     "@electric-sql/pglite": "^0.3.14",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
+    "@trigger.dev/build": "4.8.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19.2.4",

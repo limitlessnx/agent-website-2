@@ -23,6 +23,7 @@
 # local deployment caches
 .deploy/
 **/.deploy/
+.trigger/
 
 # misc
 .DS_Store
