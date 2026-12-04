@@ -1,0 +1,62 @@
+\set ON_ERROR_STOP on
+begin;
+create role anon;
+create role authenticated;
+create role service_role;
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,allowed_mime_types text[],file_size_limit bigint);
+create table public.organizations(id uuid primary key,status text not null);
+create table public.flux_studio_workspaces(organization_id uuid primary key references public.organizations(id),enabled boolean not null);
+create table public.flux_studio_productions(
+  organization_id uuid not null references public.flux_studio_workspaces(organization_id),
+  id uuid not null,
+  release_date date not null,
+  duration_seconds integer not null,
+  status text not null,
+  primary key(organization_id,id)
+);
+grant select on organizations,flux_studio_workspaces,flux_studio_productions to service_role;
+
+\ir ../../supabase/migrations/20261204033000_flux_studio_youtube_delivery.sql
+
+insert into organizations values('00000000-0000-0000-0000-000000000001','active');
+insert into flux_studio_workspaces values('00000000-0000-0000-0000-000000000001',true);
+insert into flux_studio_productions values('00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000002',(statement_timestamp() at time zone 'Africa/Lagos')::date,5400,'approved');
+insert into flux_studio_youtube_jobs(organization_id,production_id,channel_id,plan_week,
+  media_duration_seconds,quality_sha256,rights_verified,technical_pass,sha256,storage_etag,
+  size_bytes,not_before,visibility,title,state)
+values(
+  '00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',
+  'UCaaaaaaaaaaaaaaaaaaaaaa',date_trunc('week',statement_timestamp() at time zone 'Africa/Lagos')::date,
+  1800,repeat('d',64),true,true,repeat('e',64),repeat('f',32),5000,
+  date_trunc('day',statement_timestamp() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos',
+  'public','Synthetic QA only','queued');
+
+do $$
+begin
+  if has_function_privilege('authenticated','public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean)','EXECUTE')
+    or has_table_privilege('authenticated','public.flux_studio_youtube_jobs','SELECT') then raise exception 'browser privilege leak'; end if;
+end $$;
+set local role service_role;
+do $$
+declare
+  org uuid='00000000-0000-0000-0000-000000000001';
+  lease uuid='00000000-0000-0000-0000-000000000010';
+  channel text='UCaaaaaaaaaaaaaaaaaaaaaa';
+  ws date=date_trunc('week',statement_timestamp() at time zone 'Africa/Lagos')::date;
+begin
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true)) then raise exception 'wrong duration claimed'; end if;
+  update public.flux_studio_youtube_jobs set media_duration_seconds=5400;
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true)) then raise exception 'no public approval but claimed'; end if;
+  insert into public.flux_studio_youtube_public_approvals(organization_id,channel_id,week_start,approval_reference,active)
+    values(org,channel,ws-7,'synthetic prior week',true);
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true)) then raise exception 'stale public approval used'; end if;
+  insert into public.flux_studio_youtube_public_approvals(organization_id,channel_id,week_start,approval_reference,active)
+    values(org,channel,ws,'synthetic current week',true);
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,false)) then raise exception 'global public gate ignored'; end if;
+  if not exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true) j where j.lease_id=lease and j.state='uploading') then raise exception 'expected approved job was not claimed'; end if;
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,'00000000-0000-0000-0000-000000000011',true)) then raise exception 'double claim'; end if;
+end $$;
+reset role;
+rollback;
