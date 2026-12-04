@@ -1,23 +1,45 @@
-import { schedules } from "@trigger.dev/sdk/v3";
+import { idempotencyKeys,schedules,task,tasks } from "@trigger.dev/sdk/v3";
 
-// Vercel owns YouTube and Supabase secrets. The task knows only its service auth.
-export const fluxStudioAutomaticUpload = schedules.task({
-  id: "flux-studio-automatic-upload",
-  // No declarative schedule: deploying an off worker must not create paid no-op runs.
-  // Attach only to the verified production plan after its dry run.
-  maxDuration: 300,
-  retry: { maxAttempts: 1 },
-  run: async () => {
-    if (process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED !== "true") return { state: "disabled" };
-    const secret = process.env.FLUX_STUDIO_AUTOMATIC_WORKER_SECRET?.trim();
-    if (!secret || secret.length < 32) throw new Error("Flux Studio worker secret is unavailable");
-    const response = await fetch("https://fluxknight.space/api/cron/flux-studio-automatic-upload", {
-      method: "POST", headers: { Authorization: `Bearer ${secret}` },
-      redirect: "error", signal: AbortSignal.timeout(275_000),
+// Vercel owns YouTube and Supabase secrets. Trigger knows only its service auth.
+const route = "https://fluxknight.space/api/cron/flux-studio-automatic-upload";
+const continuationId = "flux-studio-automatic-upload-continuation";
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+type Continuation = {jobId:string; priorOffset:number; hops:number};
+
+async function dispatch(previous?: Continuation) {
+  if (process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED !== "true") return {state:"disabled"};
+  if (previous && (!uuid.test(previous.jobId) || !Number.isSafeInteger(previous.hops) || previous.hops<1 || previous.hops>24 ||
+      !Number.isSafeInteger(previous.priorOffset) || previous.priorOffset<0)) throw Error("Invalid Flux Studio continuation");
+  const secret=process.env.FLUX_STUDIO_AUTOMATIC_WORKER_SECRET?.trim();
+  if (!secret || secret.length<32) throw Error("Flux Studio worker secret is unavailable");
+  const headers: Record<string,string>={Authorization:`Bearer ${secret}`};
+  if (previous) headers["x-flux-studio-job"]=previous.jobId;
+  const response=await fetch(route,{method:"POST",headers,redirect:"error",signal:AbortSignal.timeout(275_000)});
+  if (!response.ok) throw Error(`Flux Studio automatic worker HTTP ${response.status}`);
+  const result=await response.json();
+  if (result?.state==="held") throw Error("Flux Studio job held; inspect queue and YouTube Studio");
+  if (result?.state==="in_progress") {
+    const hops=(previous?.hops??0)+1;
+    if (hops>24 || !uuid.test(result.jobId) || (previous && result.jobId!==previous.jobId) ||
+        !Number.isSafeInteger(result.next) || result.next<=(previous?.priorOffset??0)) {
+      throw Error("Flux Studio continuation did not advance; inspect the existing upload session");
+    }
+    const key=await idempotencyKeys.create(result.jobId+":"+result.next,{scope:"global"});
+    await tasks.trigger(continuationId,{jobId:result.jobId,priorOffset:result.next,hops},{
+      delay:"15s",ttl:"15m",idempotencyKey:key,
     });
-    if (!response.ok) throw new Error(`Flux Studio automatic worker HTTP ${response.status}`);
-    const result = await response.json();
-    if (result?.state === "held") throw new Error("Flux Studio job held; inspect queue");
-    return result;
-  },
+  }
+  return result;
+}
+
+export const fluxStudioAutomaticUpload = schedules.task({
+  id:"flux-studio-automatic-upload",
+  // Attach only to the verified production plan. Deployment creates no cron.
+  maxDuration:300,retry:{maxAttempts:1},run:async()=>dispatch(),
+});
+
+export const fluxStudioAutomaticUploadContinuation = task({
+  id:continuationId,
+  maxDuration:300,retry:{maxAttempts:1},
+  run:async(payload:Continuation)=>dispatch(payload),
 });

@@ -15,7 +15,7 @@ function mock(session=null,{partial=false,uncertain=false,job={},publicApproval=
         if(partial) return {state:"uploaded",privacy:"public",videoId:"abcdefghijk"};
         return {state:"uploaded",privacy:"private",videoId:"abcdefghijk"};}},
     "@/lib/supabase-server-rest":{getServerSupabaseConfig:()=>({url:"https://example.test",key:"fake"}),
-      supabaseServerRequest:async(p,i)=>{if(p.startsWith("organization_integrations"))return [{configuration:{channel_id:channel,channel_handle:"@limitlessmindhaven",access:"upload",upload_authorized:true}}]; if(p.startsWith("rpc/")) return [{...base,session_ciphertext:session,...job}]; if(p.startsWith("flux_studio_youtube_public_approvals"))return publicApproval?[{active:true}]:[];
+      supabaseServerRequest:async(p,i)=>{if(p.startsWith("organization_integrations"))return [{configuration:{channel_id:channel,channel_handle:"@limitlessmindhaven",access:"upload",upload_authorized:true}}]; if(p.startsWith("rpc/")) {calls.push(["claim",JSON.parse(i.body)]);return [{...base,session_ciphertext:session,...job}];} if(p.startsWith("flux_studio_youtube_public_approvals"))return publicApproval?[{active:true}]:[];
         const record=JSON.parse(i.body); calls.push(["update",record]);records.push(record);return [{id}];}},
   },"",{Headers,URL,Request,AbortSignal,Error,fetch:async (url,{headers})=>{
     assert.equal(headers.Range,"bytes=0-4095");const video=Buffer.alloc(4096);video.write("ftyp",4);
@@ -50,8 +50,8 @@ test("the worker writes the sealed session before the first media write, and fix
   try{
     const output=await api.runFluxStudioUpload();
     assert.equal(output.state,"uploaded");
-    assert.equal(calls[0][0],"begin");assert.equal(calls[0][1].visibility,"private");assert.equal(calls[0][1].publishAt,null);
-    assert.equal(calls[1][1].session_ciphertext,"sealed");
+    assert.equal(calls[0][0],"claim");assert.equal(calls[1][0],"begin");assert.equal(calls[1][1].visibility,"private");assert.equal(calls[1][1].publishAt,null);
+    assert.equal(calls[2][1].session_ciphertext,"sealed");
     assert.equal(calls.find(c=>c[0]==="transfer")[1],0);
     assert.equal(records.at(-1).session_ciphertext,null);
   }finally{if(prior===undefined)delete process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED;else process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED=prior;}
@@ -85,4 +85,11 @@ test("planned public publication uses the exact planned timestamp and requires m
   assert.equal(api.matchingReceipt(job,{state:"uploaded",videoId:"abcdefghijk",privacy:"private",publishAt:publish_at}),true);
   assert.equal(api.matchingReceipt(job,{state:"uploaded",videoId:"abcdefghijk",privacy:"private"}),false);
   assert.throws(()=>api.validateJob({...job,rights_verified:false},org,channel));
+});
+test("continuation passes only the exact job key to the server-side claim",async()=>{
+  const {api,calls}=mock("existing");
+  assert.equal((await api.runFluxStudioUpload(id)).state,"uploaded");
+  assert.equal(calls.find(c=>c[0]==="claim")[1].p_job_id,id);
+  assert.equal(calls.some(c=>c[0]==="begin"),false);
+  await assert.rejects(()=>api.runFluxStudioUpload("anything else"),/Invalid continuation job/);
 });

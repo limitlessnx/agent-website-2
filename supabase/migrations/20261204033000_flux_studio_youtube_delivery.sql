@@ -71,7 +71,7 @@ create policy flux_studio_video_queue_server_only on storage.objects
   using (bucket_id <> 'flux-studio-video-queue')
   with check (bucket_id <> 'flux-studio-video-queue');
 
-create function public.claim_flux_studio_youtube_job(p_org_id uuid,p_channel_id text,p_lease_id uuid,p_public_enabled boolean)
+create function public.claim_flux_studio_youtube_job(p_org_id uuid,p_channel_id text,p_lease_id uuid,p_public_enabled boolean,p_job_id uuid default null)
 returns setof public.flux_studio_youtube_jobs
 language sql
 set search_path = ''
@@ -83,6 +83,7 @@ as $$
     join public.flux_studio_workspaces w on w.organization_id=p.organization_id
     join public.organizations o on o.id=w.organization_id
     where j.organization_id=p_org_id and j.channel_id=p_channel_id
+      and (p_job_id is null or (j.id=p_job_id and j.state='uploading' and j.session_ciphertext is not null))
       and p.status='approved' and w.enabled and o.status='active'
       and j.rights_verified and j.technical_pass and j.media_duration_seconds=p.duration_seconds
       and p.release_date between j.plan_week and j.plan_week+6
@@ -100,5 +101,5 @@ as $$
       lease_until=statement_timestamp()+interval '6 minutes',updated_at=statement_timestamp()
     from candidate where j.id=candidate.id returning j.*;
 $$;
-revoke all on function public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean) from public,anon,authenticated,service_role;
-grant execute on function public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean) to service_role;
+revoke all on function public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean,uuid) to service_role;

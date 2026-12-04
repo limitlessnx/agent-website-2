@@ -41,7 +41,7 @@ values(
 
 do $$
 begin
-  if has_function_privilege('authenticated','public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean)','EXECUTE')
+  if has_function_privilege('authenticated','public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.flux_studio_youtube_jobs','SELECT') then raise exception 'browser privilege leak'; end if;
 end $$;
 insert into storage.objects values ('00000000-0000-0000-0000-000000000021','flux-studio-video-queue'),('00000000-0000-0000-0000-000000000022','unrelated');
@@ -74,8 +74,13 @@ begin
   insert into public.flux_studio_youtube_public_approvals(organization_id,channel_id,week_start,approval_reference,active)
     values(org,channel,ws,'synthetic current week',true);
   if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,false)) then raise exception 'global public gate ignored'; end if;
+  if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true,'00000000-0000-0000-0000-000000000044'))
+    then raise exception 'pinned continuation claimed a different job'; end if;
   if not exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true) j where j.lease_id=lease and j.state='uploading') then raise exception 'expected approved job was not claimed'; end if;
   if exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,'00000000-0000-0000-0000-000000000011',true)) then raise exception 'double claim'; end if;
+  update public.flux_studio_youtube_jobs set session_ciphertext='synthetic',lease_id=null,lease_until=null;
+  if not exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true,(select id from public.flux_studio_youtube_jobs))
+    j where j.session_ciphertext='synthetic' and j.lease_id=lease) then raise exception 'same-session continuation not claimed'; end if;
 end $$;
 reset role;
 rollback;

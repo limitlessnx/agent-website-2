@@ -12,7 +12,11 @@ function reply(body: object, status = 200) {
 export async function POST(request: Request) {
   if (!authorizedFluxStudioWorker(request)) return reply({ error: "Not found" }, 404);
   try {
-    return reply(await runFluxStudioUpload());
+    const exactJobId = request.headers.get("x-flux-studio-job");
+    if (exactJobId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(exactJobId)) {
+      return reply({error:"Invalid continuation job"},400);
+    }
+    return reply(await runFluxStudioUpload(exactJobId??undefined));
   } catch {
     return reply({ error: "Flux Studio worker unavailable" }, 503);
   }

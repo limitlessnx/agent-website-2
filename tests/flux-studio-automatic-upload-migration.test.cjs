@@ -5,6 +5,7 @@ test("queue migration remains service-only and claims only verified media for th
   assert.match(source,/revoke all on function .* from public,anon,authenticated,service_role/);
   assert.match(source,/j\.rights_verified and j\.technical_pass and j\.media_duration_seconds=p\.duration_seconds/);
   assert.match(source,/p\.release_date between j\.plan_week and j\.plan_week\+6/);
+  assert.match(source,/j\.id=p_job_id and j\.state='uploading'/);
   assert.match(source,/a\.week_start=j\.plan_week and a\.active/);
   assert.match(source,/limit 1 for update of j skip locked/i);
   assert.match(source,/as restrictive for all to anon,authenticated/);

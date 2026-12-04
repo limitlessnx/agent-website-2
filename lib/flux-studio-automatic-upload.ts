@@ -101,7 +101,7 @@ async function readStorageRange(job: Job, from: number) {
 
 async function update(job: Job, lease: string, patch: Record<string,unknown>) {
   const rows = await supabaseServerRequest<Array<{id:string}>>(
-    `flux_studio_youtube_jobs?id=eq.${job.id}&organization_id=eq.${job.organization_id}&lease_id=eq.${lease}&state=eq.uploading&select=id`,
+    `flux_studio_youtube_jobs?id=eq.${job.id}&organization_id=eq.${job.organization_id}&lease_id=eq.${lease}&channel_id=eq.${job.channel_id}&sha256=eq.${job.sha256}&state=eq.uploading&select=id`,
     {method:"PATCH",body:JSON.stringify({...patch,updated_at:new Date().toISOString()})},
   );
   if (rows.length !== 1 || rows[0].id !== job.id) throw Error("Flux Studio lease lost");
@@ -139,7 +139,8 @@ export function matchingReceipt(job: Job,result: Extract<Result,{state:"uploaded
   return result.privacy === job.visibility && !result.publishAt;
 }
 
-export async function runFluxStudioUpload() {
+export async function runFluxStudioUpload(exactJobId?: string) {
+  if (exactJobId && !UUID.test(exactJobId)) throw Error("Invalid continuation job");
   const config = youtubeConfig();
   if (config.handle.toLowerCase() !== "@limitlessmindhaven") throw Error("Unexpected channel");
   const rows = await supabaseServerRequest<Integration[]>(
@@ -152,12 +153,13 @@ export async function runFluxStudioUpload() {
   }
   const lease = randomUUID();
   const found = await supabaseServerRequest<Job[]>("rpc/claim_flux_studio_youtube_job",{
-    method:"POST",body:JSON.stringify({p_org_id:config.orgId,p_channel_id:channel,p_lease_id:lease,p_public_enabled:process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED === "true"}),
+    method:"POST",body:JSON.stringify({p_org_id:config.orgId,p_channel_id:channel,p_lease_id:lease,p_public_enabled:process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED === "true",p_job_id:exactJobId??null}),
   });
   if (!found.length) return { state:"idle" as const };
   if (found.length !== 1) throw Error("Unexpected job count");
   const job = found[0];
-  if (!UUID.test(job.id) || job.organization_id !== config.orgId) throw Error("Unexpected queue row");
+  if (!UUID.test(job.id) || job.organization_id !== config.orgId ||
+      (exactJobId && (job.id !== exactJobId || !job.session_ciphertext))) throw Error("Unexpected queue row");
   const actor = {organizationId:config.orgId,userId:"flux-studio-worker:" + job.id};
   const startBy = Date.now()+115_000;
   let possibleReceipt = Boolean(job.session_ciphertext);
@@ -183,7 +185,7 @@ export async function runFluxStudioUpload() {
     for (let chunks=0; result.state==="uploading"; chunks++) {
       if (chunks >= 32 || Date.now() > startBy) {
         await update(job,lease,{session_ciphertext:result.session,lease_id:null,lease_until:null});
-        return {state:"in_progress" as const,jobId:job.id};
+        return {state:"in_progress" as const,jobId:job.id,next:result.next};
       }
       if (process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED !== "true") throw Error("Worker disabled");
       const offset = result.next;
