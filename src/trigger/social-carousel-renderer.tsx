@@ -8,6 +8,8 @@ import {
   generateCarouselPlan, renderSlide,
 } from "@/lib/social-carousel-core";
 
+import { DAILY_BRAND, DAILY_ORGANIZATION, SCENE_LED_CAROUSEL_COVER, carouselHookScene } from "@/lib/social-daily-policy";
+
 const BUCKET = "flux-social-assets";
 
 export const fluxSocialRenderCarousel = task({
@@ -120,6 +122,9 @@ export const fluxSocialRenderCarousel = task({
               carousel_total: plan.slides.length,
               slide_type: slide.type,
               generated_from: slide,
+              // A successful first slide render is image-led; cover image errors abort the renderer.
+              ...(i === 0 && !identity && payload.organizationId === DAILY_ORGANIZATION && post.brand_id === DAILY_BRAND &&
+                slide.type === "hook" && carouselHookScene(slide.hookScene) ? {cover_design:SCENE_LED_CAROUSEL_COVER} : {}),
               ...(identity ? {media_identity:identity} : {}),
               model,
               storage_policy: "supabase-only",
