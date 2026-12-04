@@ -23,3 +23,14 @@ export function socialWeeklyFormatMix(metadata: Record<string, unknown>, weekSta
   }
   return weekStart >= mix.effective_week_start ? { carousel: 4, reel: 3 } : null;
 }
+
+export function resolveFluxReviewWeek(requested: unknown, explicitManualScope: boolean, now = new Date()) {
+  const current = socialWeekStart(now);
+  if (requested === undefined) return current;
+  if (!explicitManualScope) throw new Error("Choosing a Fluxknight week requires explicitly scoped manual preparation.");
+  const next = socialWeekStart(new Date(now.getTime() + 7 * 86_400_000));
+  if (!validSocialWeek(requested) || (requested !== current && requested !== next)) {
+    throw new Error("Choose the current or next Monday for Fluxknight review.");
+  }
+  return requested;
+}
