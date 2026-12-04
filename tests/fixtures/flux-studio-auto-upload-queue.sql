@@ -2,11 +2,15 @@
 begin;
 create role anon;
 create role authenticated;
-create role service_role;
+create role service_role bypassrls;
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,allowed_mime_types text[],file_size_limit bigint);
 create table storage.objects(id uuid primary key,bucket_id text);
 alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated;
+grant select,insert on storage.objects to authenticated;
+create policy synthetic_broad_read on storage.objects for select to authenticated using(true);
+create policy synthetic_broad_insert on storage.objects for insert to authenticated with check(true);
 create table public.organizations(id uuid primary key,status text not null);
 create table public.flux_studio_workspaces(organization_id uuid primary key references public.organizations(id),enabled boolean not null);
 create table public.flux_studio_productions(
@@ -40,6 +44,19 @@ begin
   if has_function_privilege('authenticated','public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean)','EXECUTE')
     or has_table_privilege('authenticated','public.flux_studio_youtube_jobs','SELECT') then raise exception 'browser privilege leak'; end if;
 end $$;
+insert into storage.objects values ('00000000-0000-0000-0000-000000000021','flux-studio-video-queue'),('00000000-0000-0000-0000-000000000022','unrelated');
+set local role authenticated;
+do $
+begin
+  if (select count(*) from storage.objects) <> 1 or exists(select 1 from storage.objects where bucket_id='flux-studio-video-queue') then
+    raise exception 'private bucket visible to browser role'; end if;
+  begin
+    insert into storage.objects values('00000000-0000-0000-0000-000000000023','flux-studio-video-queue');
+    raise exception 'browser insert permitted';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+reset role;
 set local role service_role;
 do $$
 declare
