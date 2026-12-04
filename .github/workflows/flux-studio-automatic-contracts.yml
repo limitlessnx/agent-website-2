@@ -1,0 +1,27 @@
+name: Flux Studio automatic uploader contracts
+on:
+  pull_request:
+    paths:
+      - "lib/flux-studio-automatic-upload.ts"
+      - "app/api/cron/flux-studio-automatic-upload/**"
+      - "src/trigger/flux-studio-automatic-upload.ts"
+      - "tests/flux-studio-automatic-upload*"
+      - "supabase/migrations/20261204033000_flux_studio_youtube_delivery.sql"
+      - ".github/workflows/flux-studio-automatic-contracts.yml"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm exec -- tsc --noEmit
+      - run: node --test tests/flux-studio-automatic-upload.test.cjs tests/flux-studio-automatic-upload-migration.test.cjs
