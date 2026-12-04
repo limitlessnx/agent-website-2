@@ -1,6 +1,7 @@
 import "server-only";
-import { createCipheriv,createDecipheriv,createHash,randomBytes } from "node:crypto";
+import { createCipheriv,createDecipheriv,createHash,createHmac,randomBytes,timingSafeEqual } from "node:crypto";
 import { youtubeConfig,hasUploadScopes } from "@/lib/flux-studio-youtube";
+import { normalizeYouTubeTags } from "@/lib/flux-studio-series";
 import { supabaseServerRequest } from "@/lib/supabase-server-rest";
 
 export const CHUNK_SIZE=4*1024*1024;
@@ -11,7 +12,8 @@ export function normalizeUpload(input:Record<string,unknown>){
   const {title,description,size,visibility,publishAt,madeForKids,synthetic,confirmed}=input;
   if(typeof title!=="string"||!title.trim()||title.length>100||/[<>]/.test(title)||typeof description!=="string"||Buffer.byteLength(description)>5000||/[<>]/.test(description)||typeof size!=="number"||!Number.isSafeInteger(size)||size<1||size>MAX_BYTES||!["private","unlisted","public"].includes(String(visibility))||typeof madeForKids!=="boolean"||typeof synthetic!=="boolean"||confirmed!==true)throw Error("Invalid upload metadata");
   if(publishAt!=null && (visibility!=="private"||typeof publishAt!=="string"||!Number.isFinite(Date.parse(publishAt))||Date.parse(publishAt)<Date.now()+10*60*1000))throw Error("Schedule must be in the future and initially private");
-  return {size,metadata:{snippet:{title:title.trim(),description,categoryId:"10"},status:{privacyStatus:visibility,selfDeclaredMadeForKids:madeForKids,containsSyntheticMedia:synthetic,...(publishAt?{publishAt:new Date(String(publishAt)).toISOString()}:{})}}};
+  const tags=normalizeYouTubeTags(input.tags);
+  return {size,metadata:{snippet:{title:title.trim(),description,categoryId:"10",...(tags.length?{tags}:{})},status:{privacyStatus:visibility,selfDeclaredMadeForKids:madeForKids,containsSyntheticMedia:synthetic,...(publishAt?{publishAt:new Date(String(publishAt)).toISOString()}:{})}}};
 }
 function sessionKey(){return createHash("sha256").update("flux-studio-upload-v1\0"+youtubeConfig().stateKey).digest();}
 function validGoogleUri(value:string){
@@ -71,5 +73,31 @@ export async function transferUpload(actor:Actor,channel:string,value:string,off
   if(!response.ok)throw Error("Upload interrupted. Resume the same session.");
   const video=await response.json();
   if(typeof video.id!=="string"||! /^[A-Za-z0-9_-]{11}$/.test(video.id)||video.snippet?.channelId!==channel)throw Error("Upload receipt could not be verified. Check YouTube Studio before retrying.");
-  return {state:"uploaded" as const,videoId:video.id,privacy:video.status?.privacyStatus,publishAt:video.status?.publishAt};
+  return {state:"uploaded" as const,videoId:video.id,thumbnailReceipt:signThumbnailReceipt(actor,channel,video.id),privacy:video.status?.privacyStatus,publishAt:video.status?.publishAt};
+}
+
+export const THUMBNAIL_MAX_BYTES=2*1024*1024;
+function thumbnailMac(payload:string){return createHmac("sha256",sessionKey()).update("flux-studio-thumbnail-v1\0").update(payload).digest();}
+export function signThumbnailReceipt(actor:Actor,channel:string,videoId:string){
+  const payload=Buffer.from(JSON.stringify([actor.organizationId,actor.userId,channel,videoId,Date.now()+30*60_000])).toString("base64url");
+  return payload+"."+thumbnailMac(payload).toString("base64url");
+}
+export function thumbnailTarget(actor:Actor,channel:string,receipt:string){
+  if(!/^[\w-]{40,800}\.[\w-]{43}$/.test(receipt))throw Error("Invalid thumbnail receipt");
+  const [payload,tag]=receipt.split(".");
+  const sig=Buffer.from(tag,"base64url");
+  if(sig.length!==32||!timingSafeEqual(sig,thumbnailMac(payload)))throw Error("Invalid thumbnail receipt");
+  const [org,user,issuedChannel,id,expiry]=JSON.parse(Buffer.from(payload,"base64url").toString());
+  if(org!==actor.organizationId||user!==actor.userId||issuedChannel!==channel||!/^[-_A-Za-z0-9]{11}$/.test(id)||expiry<=Date.now())throw Error("Thumbnail receipt expired or does not match this upload");
+  return id as string;
+}
+export async function setUploadedVideoThumbnail(actor:Actor,channel:string,receipt:string,bytes:ArrayBuffer){
+  const videoId=thumbnailTarget(actor,channel,receipt);
+  const b=new Uint8Array(bytes);
+  if(b.length<4||b.length>THUMBNAIL_MAX_BYTES||b[0]!==255||b[1]!==216||b[b.length-2]!==255||b[b.length-1]!==217)throw Error("Invalid JPEG");
+  const {access}=await refreshUploadAccess(actor,channel);
+  const url=new URL("https://youtube.googleapis.com/upload/youtube/v3/thumbnails/set");
+  url.search=new URLSearchParams({videoId,uploadType:"media"}).toString();
+  const result=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"image/jpeg"},body:bytes,signal:AbortSignal.timeout(20000),redirect:"manual",cache:"no-store"});
+  if(!result.ok)throw Error("YouTube did not accept the thumbnail");
 }

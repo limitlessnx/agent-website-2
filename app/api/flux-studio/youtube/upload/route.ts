@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getHomeStudioOverview } from "@/lib/flux-studio-home";
 import { youtubeConfig } from "@/lib/flux-studio-youtube";
-import { beginUpload,transferUpload,CHUNK_SIZE } from "@/lib/flux-studio-upload";
+import { beginUpload,transferUpload,CHUNK_SIZE,THUMBNAIL_MAX_BYTES,setUploadedVideoThumbnail } from "@/lib/flux-studio-upload";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -18,6 +18,11 @@ export async function POST(request:Request){
   try{
     const studio=await actor(request);
     const length=Number(request.headers.get("content-length")||0);
+    if(request.headers.get("content-type")==="image/jpeg"){
+      if(length>THUMBNAIL_MAX_BYTES)return reply({error:"Thumbnail too large"},413);
+      await setUploadedVideoThumbnail(studio.actor,studio.youtubeChannelId,request.headers.get("x-studio-thumbnail")||"",await request.arrayBuffer());
+      return reply({state:"attached"});
+    }
     if(length>24000)return reply({error:"Invalid request"},400);
     const raw=await request.text();if(raw.length>24000)return reply({error:"Invalid request"},400);
     const input=JSON.parse(raw);

@@ -1,0 +1,9 @@
+# Flux Studio YouTube packaging by series
+
+The production upload form can prepare and preview an original thumbnail, title, description and tags for a selected local MP4, then apply them to an owner-approved upload. The thumbnail is an actual frame from that asset, with original text and series colors. It never ingests reference thumbnails or copies their descriptions. Existing manual uploads without packaging still work. The optional thumbnail is sent only after receipt for the exact newly uploaded video and can be retried separately.
+
+Benchmarks for the first release were manually reviewed from vidIQ breakout searches on December 4, 2026. References are scoped to series and comparable video length, stop appearing after 45 days, and are hypotheses rather than causal claims. Refresh them with fresh licensed/approved breakout research by series, not an implied YouTube score. When evidence is sparse, show that explicitly. The editorial templates do not claim sleep, health or productivity outcomes, or assume an audio feature not entered by the owner.
+
+Use first-party YouTube Studio click-through and watch time over comparable time windows to review tests by series. Programmatic metrics collection and automatic benchmark refresh require a separately verified data source. This release does not enable unattended uploading or alter scheduling, production generation, visibility defaults or existing videos.
+
+The public Dec 7–13 calendar already uses LOCKED IN, 3AM, CEO MODE and FLOW STATE. The packaging series align to those franchises; FOCUS MODE is available for later scheduled plans. The current release provides package generation and does not generate or substitute missing scheduled renders.
