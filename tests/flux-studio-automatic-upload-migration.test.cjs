@@ -7,6 +7,7 @@ test("queue migration remains service-only and claims only verified media for th
   assert.match(source,/p\.release_date between j\.plan_week and j\.plan_week\+6/);
   assert.match(source,/a\.week_start=j\.plan_week and a\.active/);
   assert.match(source,/limit 1 for update of j skip locked/i);
+  assert.match(source,/as restrictive for all to anon,authenticated/);
   assert.match(source,/unique\(organization_id,sha256\)/);
   assert.match(source,/'flux-studio-video-queue','flux-studio-video-queue',false/);
 });

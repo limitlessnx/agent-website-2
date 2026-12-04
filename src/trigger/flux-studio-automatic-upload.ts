@@ -3,7 +3,8 @@ import { schedules } from "@trigger.dev/sdk/v3";
 // Vercel owns YouTube and Supabase secrets. The task knows only its service auth.
 export const fluxStudioAutomaticUpload = schedules.task({
   id: "flux-studio-automatic-upload",
-  cron: { pattern: "*/5 * * * *", timezone: "Africa/Lagos", environments: ["PRODUCTION"] },
+  // No declarative schedule: deploying an off worker must not create paid no-op runs.
+  // Attach only to the verified production plan after its dry run.
   maxDuration: 300,
   retry: { maxAttempts: 1 },
   run: async () => {

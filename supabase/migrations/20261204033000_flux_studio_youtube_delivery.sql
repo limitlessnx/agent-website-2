@@ -66,6 +66,11 @@ insert into storage.buckets (id,name,public,allowed_mime_types,file_size_limit)
   values ('flux-studio-video-queue','flux-studio-video-queue',false,array['video/mp4','application/octet-stream'],1073741824)
   on conflict (id) do nothing;
 
+create policy flux_studio_video_queue_server_only on storage.objects
+  as restrictive for all to anon,authenticated
+  using (bucket_id <> 'flux-studio-video-queue')
+  with check (bucket_id <> 'flux-studio-video-queue');
+
 create function public.claim_flux_studio_youtube_job(p_org_id uuid,p_channel_id text,p_lease_id uuid,p_public_enabled boolean)
 returns setof public.flux_studio_youtube_jobs
 language sql

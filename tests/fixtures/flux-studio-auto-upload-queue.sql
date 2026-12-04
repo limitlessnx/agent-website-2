@@ -5,6 +5,8 @@ create role authenticated;
 create role service_role;
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,allowed_mime_types text[],file_size_limit bigint);
+create table storage.objects(id uuid primary key,bucket_id text);
+alter table storage.objects enable row level security;
 create table public.organizations(id uuid primary key,status text not null);
 create table public.flux_studio_workspaces(organization_id uuid primary key references public.organizations(id),enabled boolean not null);
 create table public.flux_studio_productions(
