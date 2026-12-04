@@ -54,6 +54,7 @@ export async function runStorageCheck() {
 
 export const fluxStudioStorageCheck = task({
   id: "flux-studio-storage-check",
+  machine: "medium-1x",
   queue: { concurrencyLimit: 1 },
   retry: { maxAttempts: 1 },
   maxDuration: 120,
