@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DAILY_BRAND, DAILY_ORGANIZATION, type DailyPost } from "@/lib/social-daily-policy";
+import { DAILY_BRAND, DAILY_ORGANIZATION, SCENE_LED_CAROUSEL_COVER, carouselOnlyPublishing, carouselHookScene, updatedCarouselScene, type DailyPost } from "@/lib/social-daily-policy";
 import { getSocialReviewReadiness } from "@/lib/social-review-readiness";
 
 type Candidate = DailyPost & { title: string; caption: string; updated_at: string; };
@@ -44,11 +44,10 @@ export function automatedPostVerdict(post: Candidate): Verdict {
 }
 
 export async function runInstagramQualityGate(db: SupabaseClient, now: Date, dryRun = true) {
-  if(!dryRun){
-    const {data:brand,error}=await db.from("social_brands").select("metadata").eq("organization_id",DAILY_ORGANIZATION).eq("id",DAILY_BRAND).single();
-    if(error)throw error;
-    if(!qualityGateEnabled(brand?.metadata||{}))return {dryRun,passed:[],held:[],applied:0};
-  }
+  const {data:brand,error}=await db.from("social_brands").select("metadata").eq("organization_id",DAILY_ORGANIZATION).eq("id",DAILY_BRAND).single();
+  if(error)throw error;
+  const carouselOnly = carouselOnlyPublishing(brand?.metadata);
+  if(!dryRun&&!qualityGateEnabled(brand?.metadata||{}))return {dryRun,passed:[],held:[],applied:0};
   const [p,s,r]=await Promise.all([
     db.from("social_posts").select("id,organization_id,brand_id,status,approved_at,published_at,format,platforms,title,caption,content,metadata,created_at,updated_at")
       .eq("organization_id",DAILY_ORGANIZATION).eq("brand_id",DAILY_BRAND).in("status",["draft","review","approved","scheduled","published"])
@@ -67,11 +66,17 @@ export async function runInstagramQualityGate(db: SupabaseClient, now: Date, dry
     if(!["draft","review","approved"].includes(post.status)||protectedIds.has(post.id)) continue;
     if(post.platforms?.length!==1||post.platforms[0]!=="instagram") continue;
     const key=normalizedCaption(clean(post.caption));
-    let verdict=automatedPostVerdict(post);
+    if(carouselOnly && post.format !== "carousel") {
+      held.push({postId:post.id,reason:"Only carousels are eligible while Reel visuals are on hold."});
+      continue;
+    }
+    const updatedScene = carouselOnly ? updatedCarouselScene(post) : null;
+    let verdict: Verdict = carouselOnly && !updatedScene ?
+      {ok:false,reason:"This carousel needs the updated scene-led cover."} : automatedPostVerdict(post);
     if(verdict.ok&&known.has(key)) verdict={ok:false,reason:"Duplicate or previously published caption."};
     if(verdict.ok){
       const expected=verdict.ids;
-      const {data:assets,error}=await db.from("social_assets").select("id,asset_type,status,mime_type,bucket_id,storage_path")
+      const {data:assets,error}=await db.from("social_assets").select("id,asset_type,status,mime_type,bucket_id,storage_path,metadata")
         .eq("organization_id",DAILY_ORGANIZATION).eq("brand_id",DAILY_BRAND).eq("post_id",post.id).in("id",expected);
       if(error) throw error;
       const still=post.format==="image"||post.format==="carousel";
@@ -80,6 +85,11 @@ export async function runInstagramQualityGate(db: SupabaseClient, now: Date, dry
         !String(asset.mime_type||"").startsWith(still?"image/":"video/")||asset.bucket_id!=="flux-social-assets"||
         !String(asset.storage_path||"").startsWith(DAILY_ORGANIZATION+"/"))){
         verdict={ok:false,reason:"The current media set is incomplete or unavailable."};
+      } else if(updatedScene && !assets.some(asset => asset.id === expected[0] &&
+        asset.metadata?.position === 1 && asset.metadata?.slide_type === "hook" &&
+        asset.metadata?.cover_design === SCENE_LED_CAROUSEL_COVER &&
+        carouselHookScene(asset.metadata?.generated_from?.hookScene) === updatedScene)){
+        verdict={ok:false,reason:"The active cover does not match the updated scene-led render."};
       } else {
         const links=await Promise.all(assets.map(asset=>db.storage.from(asset.bucket_id).createSignedUrl(asset.storage_path,60)));
         if(links.some(link=>link.error||!link.data?.signedUrl)) verdict={ok:false,reason:"A final media asset cannot be opened."};
