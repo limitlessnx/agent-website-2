@@ -103,3 +103,21 @@ test('manually changing an automatic date preserves its delivery and approval me
  assert.equal(schedule.metadata.approval_snapshot,db.tables.social_posts[0].approved_at);
  assert.equal(schedule.scheduled_for,'2026-12-01T17:00:00.000Z');
 });
+
+test("carousel-only mode preserves a protected slot but blocks new Reels and stale carousels",async()=>{
+  const db=setup(),sent=[];
+  const reel={format:"reel",metadata:{reel_asset_id:"video",reel_render_status:"ready",reel_audio_verified:true,reel_music_status:"ready",reel_voice_review_status:"approved"}};
+  const stale=post(2);
+  const fresh=post(3);
+  fresh.metadata.carousel_plan={slides:[{type:"hook",hookScene:{setting:"car showroom",action:"manager files two keys",detail:"small tag says sold"}}]};
+  db.tables.social_posts=[post(1,reel)];
+  await service.runDailyPublishing(db,morning,true,async()=>assert.fail());
+  db.tables.social_brands[0].metadata.carousel_only_publishing=true;
+  db.tables.social_posts.push(stale,fresh,post(4,reel),post(5,{...fresh,id:"cross-platform",platforms:["instagram","facebook"]}));
+  await service.runDailyPublishing(db,new Date("2026-11-17T17:00:00Z"),false,async(id)=>sent.push(id));
+  assert.equal(sent.length,1);
+  assert.equal(db.tables.social_schedules.length,2);
+  assert.equal(db.tables.social_schedules[0].post_id,"post-1");
+  assert.equal(db.tables.social_schedules[1].post_id,"post-3");
+  assert.equal(db.tables.social_schedules[1].scheduled_for,"2026-11-18T17:00:00.000Z");
+});

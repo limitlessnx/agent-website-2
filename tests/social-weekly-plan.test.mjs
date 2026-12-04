@@ -29,7 +29,7 @@ function setup({ existing = false, queueFails = false, format = 'carousel', form
     if (name === '@/lib/social-week') return week;
     if (name === '@/lib/social-instagram-niche') return { researchFluxInstagramNiche: async () => ({ status: 'no_examples', examples: [] }) };
     if (name === '@/lib/social-editorial-experiments') return { collectFluxTrendIdeas: async () => [], fluxWeeklyExperiment: () => ({ id: 'fixture', variable: 'hook', mode: 'explore', inspiration: null }) };
-    if (name === '@/lib/social-daily-policy') return { DAILY_ORGANIZATION: '15046426-e520-438b-8694-7662a6986efb', DAILY_BRAND: 'a330b65a-d5b2-45f3-b211-451616f2fa8d' };
+    if (name === '@/lib/social-daily-policy') return { DAILY_ORGANIZATION: '15046426-e520-438b-8694-7662a6986efb', DAILY_BRAND: 'a330b65a-d5b2-45f3-b211-451616f2fa8d', carouselOnlyPublishing: metadata => metadata?.carousel_only_publishing === true };
     if (name === '@/lib/social-real-estate-policy') return {isRealtySocialBrand:brand=>brand.organization_id==='b15f21b4-5697-4d21-9421-8a34eae3476d'};
     if (name === '@/lib/social-realty-brand') return {realtyBrandReadiness:()=>assert.fail('Fluxknight must not use Realty brand readiness')};
     if (name === '@trigger.dev/sdk') return { tasks: { async trigger(id, payload) { queued.push({ id, payload }); if (queueFails) throw new Error('Provider unavailable'); } } };
@@ -126,4 +126,50 @@ test('opted-in Fluxknight weeks render one review-only image without changing th
   const failure = outage.writes.find((row) => row.values?.metadata?.static_graphic_status === 'queue_failed');
   assert.equal(failure.values.metadata.static_graphic_error, 'Provider unavailable');
   assert.equal(failure.values.metadata.ai_generated, true);
+});
+
+test('carousel-only mode overrides both the stored mixed plan and single-image opt-in', async () => {
+  const metadata = { ...mixedMetadata, carousel_only_publishing: true, weekly_single_image_count:1 };
+  const clean = setup({ metadata, weekStart:'2026-11-23', formats:Array(7).fill('carousel') });
+  assert.equal((await clean.run()).postIds.length,7);
+  assert.equal(clean.queued.length,7);
+  assert.ok(clean.queued.every(job=>job.id==="flux-social-render-carousel"));
+  const mixed = setup({metadata,weekStart:'2026-11-23',formats:['carousel','carousel','carousel','carousel','reel','reel','image']});
+  await assert.rejects(mixed.run(),/Instagram carousels/);
+  assert.equal(mixed.writes.length,0);
+});
+
+test('manual date override is restricted to current or next Monday and explicit scope', () => {
+  const now=new Date('2026-12-04T23:59:59.000Z');
+  assert.equal(week.resolveFluxReviewWeek(undefined,false,now),'2026-11-30');
+  assert.equal(week.resolveFluxReviewWeek('2026-11-30',true,now),'2026-11-30');
+  assert.equal(week.resolveFluxReviewWeek('2026-12-07',true,now),'2026-12-07');
+  assert.throws(()=>week.resolveFluxReviewWeek('2026-12-07',false,now),/explicitly scoped/);
+  for(const invalid of ['2026-12-05','2026-12-14','2026-11-23',null]){
+    assert.throws(()=>week.resolveFluxReviewWeek(invalid,true,now),/current or next Monday/);
+  }
+});
+
+test('hosted planner entry point honors the scoped next-week request but refuses unsupported scope', async () => {
+  const taskSource=ts.transpileModule(readFileSync('src/trigger/social-review-week.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const exports={},calls=[];
+  const org='15046426-e520-438b-8694-7662a6986efb', brand='a330b65a-d5b2-45f3-b211-451616f2fa8d';
+  const db={from(table){const q={select:()=>q,eq:()=>q,single:async()=>({data:table==='social_brands'?{metadata:{weekly_review_enabled:true}}:{status:'active'}})};return q;}};
+  const deps={
+    '@/lib/social-realty-week-status':{},
+    '@/lib/social-real-estate-policy':{REALTY_SOCIAL_ORGANIZATION:'realty'},
+    '@/lib/social-week':{...week,resolveFluxReviewWeek:(requested,scoped)=>week.resolveFluxReviewWeek(requested,scoped,new Date('2026-12-04T21:30:00Z'))},
+    '@/lib/social-daily-policy':{DAILY_ORGANIZATION:org,DAILY_BRAND:brand},
+    '@trigger.dev/sdk':{task:x=>x,schedules:{task:x=>x},logger:{info(){},warn(){}}},
+    '@/lib/supabase/admin':{createAdminClient:()=>db},
+    '@/lib/social-meta-sync':{runMetaAnalyticsSync:async()=>({collected:0,ingestion:{status:'mocked'}})},
+    '@/lib/social-weekly-plan':{prepareSocialReviewWeek:async(...args)=>calls.push(args.slice(1))},
+  };
+  vm.runInNewContext(taskSource,{exports,require:name=>deps[name]});
+  const run=exports.fluxSocialPrepareReviewWeek.run;
+  await run({});
+  await run({manual:true,organizationId:org,brandId:brand,weekStart:'2026-12-07'});
+  await assert.rejects(run({manual:true,organizationId:org,weekStart:'2026-12-07'}),/explicitly scoped/);
+  await assert.rejects(run({manual:true,organizationId:org,brandId:'other',weekStart:'2026-12-07'}),/Unsupported Fluxknight brand/);
+  assert.deepEqual(calls,[[org,'2026-11-30',brand],[org,'2026-12-07',brand]]);
 });

@@ -24,7 +24,7 @@ export type WeeklySocialPlan = {
   posts: WeeklySocialPostIdea[];
 };
 
-const planSchema = (postCount: number) => ({
+const planSchema = (postCount: number, carouselOnly: boolean) => ({
   type: "object",
   additionalProperties: false,
   required: ["strategy_summary", "weekly_objective", "audience_angle", "posts"],
@@ -42,8 +42,8 @@ const planSchema = (postCount: number) => ({
         required: ["title", "hook", "caption", "cta", "format", "platforms", "content_pillar", "objective", "creative_brief"],
         properties: {
           title: { type: "string" }, hook: { type: "string" }, caption: { type: "string" }, cta: { type: "string" },
-          format: { type: "string", enum: ["text", "image", "carousel", "video", "reel", "story"] },
-          platforms: { type: "array", minItems: 1, items: { type: "string", enum: ["instagram", "facebook", "linkedin"] } },
+          format: { type: "string", enum: carouselOnly ? ["carousel"] : ["text", "image", "carousel", "video", "reel", "story"] },
+          platforms: { type: "array", minItems: 1, ...(carouselOnly ? {maxItems:1} : {}), items: { type: "string", enum: carouselOnly ? ["instagram"] : ["instagram", "facebook", "linkedin"] } },
           content_pillar: { type: "string" },
           objective: { type: "string" },
           creative_brief: { type: "string" },
@@ -137,7 +137,7 @@ function assertPlan(value: unknown, postCount: number): asserts value is WeeklyS
   }
 }
 
-export async function generateWeeklySocialPlan(brand: SocialBrand) {
+export async function generateWeeklySocialPlan(brand: SocialBrand, options: {carouselOnly?:boolean} = {}) {
   if (brand.organization_id === REALTY_SOCIAL_ORGANIZATION) return generateRealtyWeeklyPlan(brand);
   const postCount = socialWeeklyPostCount(brand.metadata);
   const apiKey = process.env.OPENAI_API_KEY;
@@ -153,7 +153,7 @@ export async function generateWeeklySocialPlan(brand: SocialBrand) {
         { role: "system", content: [{ type: "input_text", text: CONTENT_BRAIN_PROMPT }] },
         { role: "user", content: [{ type: "input_text", text: `Build the next ${postCount}-post weekly plan from this Brand Brain:\n${JSON.stringify(brandContext)}` }] },
       ],
-      text: { format: { type: "json_schema", name: "flux_social_weekly_plan", description: `A ${postCount}-post weekly social strategy for Fluxknight Social.`, strict: true, schema: planSchema(postCount) } },
+      text: { format: { type: "json_schema", name: "flux_social_weekly_plan", description: `A ${postCount}-post weekly social strategy for Fluxknight Social.`, strict: true, schema: planSchema(postCount, options.carouselOnly === true) } },
     }),
   });
   const payload = await response.json().catch(() => null);

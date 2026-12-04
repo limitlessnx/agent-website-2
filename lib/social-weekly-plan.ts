@@ -2,7 +2,7 @@ import {isRealtySocialBrand} from "@/lib/social-real-estate-policy";
 import {realtyBrandReadiness} from "@/lib/social-realty-brand";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tasks } from "@trigger.dev/sdk";
-import { DAILY_BRAND, DAILY_ORGANIZATION } from "@/lib/social-daily-policy";
+import { DAILY_BRAND, DAILY_ORGANIZATION, carouselOnlyPublishing } from "@/lib/social-daily-policy";
 import { researchFluxInstagramNiche } from "@/lib/social-instagram-niche";
 import { collectFluxTrendIdeas, fluxWeeklyExperiment } from "@/lib/social-editorial-experiments";
 import { socialWeeklyFormatMix } from "@/lib/social-week";
@@ -54,9 +54,10 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
       !(Array.isArray(row.metadata?.unavailable_metrics) && row.metadata.unavailable_metrics.some((metric: string) => metric === "shares" || metric === "saves"));
   }) : metricRows || [];
   const latestMetrics = [...new Map(evidenceRows.slice().reverse().map(row => [`${row.post_id}:${row.platform}`, row])).values()];
-  const formatMix = isFluxknight ? socialWeeklyFormatMix(brand.metadata || {}, weekStart) : null;
+  const carouselOnly = isFluxknight && carouselOnlyPublishing(brand.metadata);
+  const formatMix = isFluxknight && !carouselOnly ? socialWeeklyFormatMix(brand.metadata || {}, weekStart) : null;
   // A single image can replace a carousel slot only when the brand opts in.
-  const imageCount = isFluxknight && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
+  const imageCount = isFluxknight && !carouselOnly && brand.metadata?.weekly_single_image_count === 1 ? 1 : 0;
   const queueStatic = imageCount === 1;
   const memory = brand.visual_rules?.learning_memory;
   const trustworthyMemory = latestMetrics.length >= 3 && memory?.status === "ready" && memory?.data_quality?.instagram_scoring === "saves_shares_per_reach";
@@ -72,8 +73,8 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
       ? (formatMix ? "Create exactly three Instagram carousels, one standalone Instagram image (format image), and three narrated Instagram Reels (format reel). Keep the workflow demo as a Reel and keep the approved CTA." : "Create one standalone Instagram image (format image) and make the rest Instagram carousels. Keep the approved CTA.") + " All posts remain in human review. Do not invent results."
       : formatMix
       ? "Create exactly four Instagram carousels and three narrated Instagram Reels (format reel). Make the workflow demo one of the Reels; vary industry coverage across the other formats. All seven retain Leo CTAs and relevant hashtags. Reels need structured illustrative diagrams, readable text and voiceover; use licensed brand background music when available. Never invent results. Human approval is required before scheduling or publishing."
-      : "For this review batch use Instagram carousels. The workflow demo can be a step-by-step illustrative walkthrough with no invented results. Preserve human approval before scheduling or publishing." } : {}) } } as SocialBrand;
-  const { plan, model } = await generateWeeklySocialPlan(planningBrand);
+      : "Use Instagram carousels only. Convert any old Reel or image guidance into carousel ideas. The workflow demo can be a step-by-step illustrative walkthrough with no invented results. Save content to review for a separate publishing quality check." } : {}) } } as SocialBrand;
+  const { plan, model } = await generateWeeklySocialPlan(planningBrand,{carouselOnly});
   if (isFluxknight) {
     const carousels = plan.posts.filter((post) => post.format === "carousel").length;
     const reels = plan.posts.filter((post) => post.format === "reel").length;
@@ -82,7 +83,7 @@ export async function prepareSocialReviewWeek(supabase: SupabaseClient, organiza
       if (queueStatic) throw new Error("Weekly review requires one standalone image in place of a carousel.");
       throw new Error(formatMix ? "Weekly review requires exactly four carousels and three narrated Reels." : "Weekly review batches currently require Instagram carousels.");
     }
-    if (plan.posts.some((post) => post.platforms.some((platform) => platform !== "instagram"))) {
+    if (plan.posts.some((post) => post.platforms.length !== 1 || post.platforms[0] !== "instagram")) {
       throw new Error("Fluxknight weekly review supports Instagram only.");
     }
   }

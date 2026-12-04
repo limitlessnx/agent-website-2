@@ -1,14 +1,11 @@
 import {refreshRealtyWeekStatus} from "@/lib/social-realty-week-status";
 import {REALTY_SOCIAL_ORGANIZATION,isRealtySocialBrand} from "@/lib/social-real-estate-policy";
-import {validSocialWeek} from "@/lib/social-week";
+import {validSocialWeek,socialWeekStart,resolveFluxReviewWeek} from "@/lib/social-week";
+import {DAILY_ORGANIZATION as organizationId,DAILY_BRAND as brandId} from "@/lib/social-daily-policy";
 import { logger, schedules, task } from "@trigger.dev/sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { prepareSocialReviewWeek } from "@/lib/social-weekly-plan";
-import { socialWeekStart } from "@/lib/social-week";
 import { runMetaAnalyticsSync } from "@/lib/social-meta-sync";
-
-const organizationId = "15046426-e520-438b-8694-7662a6986efb";
-const brandId = "a330b65a-d5b2-45f3-b211-451616f2fa8d";
 
 // Deliberately scoped to Fluxknight, with no publish or customer messaging task.
 export const fluxSocialPrepareReviewWeek = task({
@@ -39,6 +36,9 @@ export const fluxSocialPrepareReviewWeek = task({
       }
     }
 
+    if(payload?.brandId && payload.brandId!==brandId)throw Error("Unsupported Fluxknight brand.");
+    const week = resolveFluxReviewWeek(payload?.weekStart,
+      payload?.manual===true && payload.organizationId===organizationId && payload.brandId===brandId);
     const { data: brand, error } = await supabase.from("social_brands").select("metadata")
       .eq("organization_id", organizationId).eq("id", brandId).single();
     if (error) throw error;
@@ -53,7 +53,7 @@ export const fluxSocialPrepareReviewWeek = task({
       // A provider outage must not prevent review drafts; stale data is not new evidence.
       logger.warn("Weekly metrics refresh unavailable; using existing snapshots", { error: error instanceof Error ? error.message : String(error) });
     }
-    return prepareSocialReviewWeek(supabase, organizationId, socialWeekStart(), brandId);
+    return prepareSocialReviewWeek(supabase, organizationId, week, brandId);
   },
 });
 
