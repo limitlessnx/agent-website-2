@@ -6,18 +6,23 @@ const continuationId = "flux-studio-automatic-upload-continuation";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Continuation = {jobId:string; priorOffset:number; hops:number};
 
-async function dispatch(previous?: Continuation,dailyRelease=false) {
+async function dispatch(previous?: Continuation,dailyRelease=false,preflight=false) {
   if (process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED !== "true") return {state:"disabled"};
   if (previous && (!uuid.test(previous.jobId) || !Number.isSafeInteger(previous.hops) || previous.hops<1 || previous.hops>24 ||
       !Number.isSafeInteger(previous.priorOffset) || previous.priorOffset<0)) throw Error("Invalid Flux Studio continuation");
   const secret=process.env.FLUX_STUDIO_AUTOMATIC_WORKER_SECRET?.trim();
   if (!secret || secret.length<32) throw Error("Flux Studio worker secret is unavailable");
   const headers: Record<string,string>={Authorization:`Bearer ${secret}`};
-  if (dailyRelease) headers["x-flux-studio-mode"]="daily-release";
+  if (preflight) headers["x-flux-studio-mode"]="preflight";
+  else if (dailyRelease) headers["x-flux-studio-mode"]="daily-release";
   if (previous) headers["x-flux-studio-job"]=previous.jobId;
   const response=await fetch(route,{method:"POST",headers,redirect:"error",signal:AbortSignal.timeout(275_000)});
   if (!response.ok) throw Error(`Flux Studio automatic worker HTTP ${response.status}`);
   const result=await response.json();
+  if (preflight) {
+    if (result?.state!=="preflight_ok") throw Error("Flux Studio preflight not confirmed");
+    return result;
+  }
   if (result?.state==="held") throw Error("Flux Studio job held; inspect queue and YouTube Studio");
   if (result?.state==="in_progress") {
     const hops=(previous?.hops??0)+1;
@@ -32,6 +37,12 @@ async function dispatch(previous?: Continuation,dailyRelease=false) {
   }
   return result;
 }
+
+// Manually triggered. This task has no upload or scheduling side effects.
+export const fluxStudioPublishingPreflight = task({
+  id:"flux-studio-publishing-preflight",maxDuration:60,retry:{maxAttempts:1},
+  run:async()=>dispatch(undefined,false,true),
+});
 
 export const fluxStudioAutomaticUpload = task({
   id:"flux-studio-automatic-upload",
