@@ -111,7 +111,13 @@ function lagosDate(iso: string) {
   return new Date(Date.parse(iso)+60*60*1000).toISOString().slice(0,10);
 }
 
+export function assertPublicationWindow(publishAt:string|null, now=Date.now()) {
+  if (publishAt && Date.parse(publishAt) <= now + 2*60*1000)
+    throw Error("Scheduled time too close or missed; review in YouTube Studio");
+}
+
 async function checkPublicationPolicy(job: Job, sendingMedia = false) {
+  if (sendingMedia) assertPublicationWindow(job.publish_at);
   if (job.visibility === "private") return;
   if (sendingMedia && lagosDate(job.publish_at ?? job.not_before) < lagosDate(new Date().toISOString())) {
     throw Error("Public release day missed; review manually");
@@ -139,7 +145,10 @@ export function matchingReceipt(job: Job,result: Extract<Result,{state:"uploaded
   return result.privacy === job.visibility && !result.publishAt;
 }
 
-export async function runFluxStudioUpload(exactJobId?: string) {
+export async function runFluxStudioUpload(exactJobId?: string, dailyRelease=false) {
+  const startDate=process.env.FLUX_STUDIO_DAILY_RELEASE_START?.trim() ?? "";
+  if (dailyRelease && (exactJobId || process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED !== "true" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(startDate))) return {state:"disabled" as const};
   if (exactJobId && !UUID.test(exactJobId)) throw Error("Invalid continuation job");
   const config = youtubeConfig();
   if (config.handle.toLowerCase() !== "@limitlessmindhaven") throw Error("Unexpected channel");
@@ -152,14 +161,19 @@ export async function runFluxStudioUpload(exactJobId?: string) {
     throw Error("YouTube authorization is unavailable");
   }
   const lease = randomUUID();
-  const found = await supabaseServerRequest<Job[]>("rpc/claim_flux_studio_youtube_job",{
-    method:"POST",body:JSON.stringify({p_org_id:config.orgId,p_channel_id:channel,p_lease_id:lease,p_public_enabled:process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED === "true",p_job_id:exactJobId??null}),
+  const claim={p_org_id:config.orgId,p_channel_id:channel,p_lease_id:lease};
+  const found = await supabaseServerRequest<Job[]>(dailyRelease ? "rpc/claim_flux_studio_daily_release" : "rpc/claim_flux_studio_youtube_job",{
+    method:"POST",body:JSON.stringify(dailyRelease ? {...claim,p_start_date:startDate} :
+      {...claim,p_public_enabled:process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED === "true",p_job_id:exactJobId??null}),
   });
   if (!found.length) return { state:"idle" as const };
   if (found.length !== 1) throw Error("Unexpected job count");
   const job = found[0];
   if (!UUID.test(job.id) || job.organization_id !== config.orgId ||
       (exactJobId && (job.id !== exactJobId || !job.session_ciphertext))) throw Error("Unexpected queue row");
+  if (dailyRelease && (job.visibility!=="public" || !job.publish_at ||
+      lagosDate(job.publish_at)<startDate || lagosDate(job.publish_at)!==lagosDate(new Date().toISOString())))
+    throw Error("Unexpected release plan row");
   const actor = {organizationId:config.orgId,userId:"flux-studio-worker:" + job.id};
   const startBy = Date.now()+115_000;
   let possibleReceipt = Boolean(job.session_ciphertext);
@@ -214,3 +228,4 @@ export async function runFluxStudioUpload(exactJobId?: string) {
     return {state:"held" as const,jobId:job.id};
   }
 }
+
