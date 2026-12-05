@@ -1,7 +1,10 @@
 # Flux Studio daily release dispatcher
 
-The production-only Trigger task checks the existing Lagos calendar at 06:00
-Africa/Lagos. It does not create calendar slots or invent publication times.
+The production-only Trigger task checks the existing calendar at 06:00 Lagos
+time on Tuesday, Thursday, Saturday and Sunday. Planned publishing is at 10:00
+Lagos time, but the exact approved stored time is authoritative. The task does
+not create slots or invent publication times; already scheduled manual uploads
+are not moved.
 The daily start date is explicit, so already-manual releases are skipped.
 The uploader must have an exact matching private video and QA evidence
 registered at the same archive attempt, verified technical and rights flags,
