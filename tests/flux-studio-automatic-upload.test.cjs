@@ -16,6 +16,7 @@ function mock(session=null,{partial=false,uncertain=false,job={},publicApproval=
         return {state:"uploaded",privacy:"private",videoId:"abcdefghijk"};}},
     "@/lib/supabase-server-rest":{getServerSupabaseConfig:()=>({url:"https://example.test",key:"fake"}),
       supabaseServerRequest:async(p,i)=>{if(p.startsWith("organization_integrations"))return [{configuration:{channel_id:channel,channel_handle:"@limitlessmindhaven",access:"upload",upload_authorized:true}}]; if(p.startsWith("rpc/")) {calls.push(["claim",JSON.parse(i.body)]);return [{...base,session_ciphertext:session,...job}];} if(p.startsWith("flux_studio_youtube_public_approvals"))return publicApproval?[{active:true}]:[];
+        if(i?.method==="GET"&&p.startsWith("flux_studio_youtube_jobs?")){calls.push(["preflight-read",p]);return [];}
         const record=JSON.parse(i.body); calls.push(["update",record]);records.push(record);return [{id}];}},
   },"",{Headers,URL,Request,AbortSignal,Error,fetch:async (url,{headers})=>{
     assert.equal(headers.Range,"bytes=0-4095");const video=Buffer.alloc(4096);video.write("ftyp",4);
@@ -125,4 +126,15 @@ test("a missed scheduled release may be reconciled but media may not be sent lat
  assert.throws(()=>api.assertPublicationWindow(target,at+60000),/too close or missed/);
  assert.throws(()=>api.assertPublicationWindow(target,at-120000),/too close or missed/);
  assert.doesNotThrow(()=>api.assertPublicationWindow(target,at-121000));
+});
+
+test("publishing preflight only reads channel integration and scoped queue rows",async()=>{
+  const {api,calls,records}=mock();
+  const output=await api.verifyFluxStudioPublishingPreflight();
+  assert.equal(output.state,"preflight_ok");
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],"preflight-read");
+  assert.ok(calls[0][1].includes("organization_id=eq."+org));
+  assert.ok(calls[0][1].includes("channel_id=eq."+channel));
+  assert.equal(records.length,0);
 });
