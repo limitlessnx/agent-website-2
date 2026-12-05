@@ -93,3 +93,36 @@ test("continuation passes only the exact job key to the server-side claim",async
   assert.equal(calls.some(c=>c[0]==="begin"),false);
   await assert.rejects(()=>api.runFluxStudioUpload("anything else"),/Invalid continuation job/);
 });
+
+test("the daily path fails closed without a start date and the public switch",async()=>{
+ const {api,calls}=mock();
+ const known=["FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED","FLUX_STUDIO_DAILY_RELEASE_START"];
+ const old=known.map(k=>process.env[k]);
+ try{
+   for(const k of known)delete process.env[k];
+   assert.equal((await api.runFluxStudioUpload(undefined,true)).state,"disabled");
+   process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED="true";
+   assert.equal((await api.runFluxStudioUpload(undefined,true)).state,"disabled");
+   assert.deepEqual(calls,[]);
+ }finally{known.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
+});
+test("the daily dispatcher uses only the purpose-built claim and cutoff",async()=>{
+ const {api,calls}=mock();
+ const known=["FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED","FLUX_STUDIO_DAILY_RELEASE_START"];
+ const old=known.map(k=>process.env[k]);
+ try{
+   process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED="true";
+   process.env.FLUX_STUDIO_DAILY_RELEASE_START="2026-12-08";
+   await assert.rejects(api.runFluxStudioUpload(undefined,true),/Unexpected release plan row/);
+   assert.equal(calls[0][1].p_start_date,"2026-12-08");
+   assert.equal(calls[0][1].p_job_id,undefined);
+   assert.ok(!calls.some(c=>c[0]==="begin"));
+ }finally{known.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]);}
+});
+test("a missed scheduled release may be reconciled but media may not be sent late",()=>{
+ const {api}=mock();
+ const target="2026-12-08T09:00:00Z", at=Date.parse(target);
+ assert.throws(()=>api.assertPublicationWindow(target,at+60000),/too close or missed/);
+ assert.throws(()=>api.assertPublicationWindow(target,at-120000),/too close or missed/);
+ assert.doesNotThrow(()=>api.assertPublicationWindow(target,at-121000));
+});

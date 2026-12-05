@@ -22,8 +22,15 @@ create table public.flux_studio_productions(
   primary key(organization_id,id)
 );
 grant select on organizations,flux_studio_workspaces,flux_studio_productions to service_role;
+create table public.flux_studio_assets(
+  organization_id uuid not null, production_id uuid not null, attempt integer not null,
+  kind text not null, sha256 text not null, size_bytes bigint not null
+);
+grant select,insert,update on public.flux_studio_assets to service_role;
+
 
 \ir ../../supabase/migrations/20261204033000_flux_studio_youtube_delivery.sql
+\ir ../../supabase/migrations/20261205120000_flux_studio_daily_release_dispatch.sql
 
 insert into organizations values('00000000-0000-0000-0000-000000000001','active');
 insert into flux_studio_workspaces values('00000000-0000-0000-0000-000000000001',true);
@@ -42,6 +49,7 @@ values(
 do $$
 begin
   if has_function_privilege('authenticated','public.claim_flux_studio_youtube_job(uuid,text,uuid,boolean,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.claim_flux_studio_daily_release(uuid,text,uuid,date)','EXECUTE')
     or has_table_privilege('authenticated','public.flux_studio_youtube_jobs','SELECT') then raise exception 'browser privilege leak'; end if;
 end $$;
 insert into storage.objects values ('00000000-0000-0000-0000-000000000021','flux-studio-video-queue'),('00000000-0000-0000-0000-000000000022','unrelated');
@@ -82,5 +90,27 @@ begin
   if not exists(select 1 from public.claim_flux_studio_youtube_job(org,channel,lease,true,(select id from public.flux_studio_youtube_jobs))
     j where j.session_ciphertext='synthetic' and j.lease_id=lease) then raise exception 'same-session continuation not claimed'; end if;
 end $$;
+do $planned$
+declare
+  org uuid='00000000-0000-0000-0000-000000000001';
+  prod uuid='00000000-0000-0000-0000-000000000002';
+  lease uuid='00000000-0000-0000-0000-000000000010';
+  channel text='UCaaaaaaaaaaaaaaaaaaaaaa';
+  today date=(statement_timestamp() at time zone 'Africa/Lagos')::date;
+  at timestamptz=statement_timestamp()+interval '25 minutes';
+begin
+  update public.flux_studio_youtube_jobs set state='queued',lease_id=null,lease_until=null,session_ciphertext=null;
+  if exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today)) then raise exception 'unscheduled public job claimed'; end if;
+  if (at at time zone 'Africa/Lagos')::date<>today then return; end if;
+  update public.flux_studio_youtube_jobs set publish_at=at;
+  if exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today)) then raise exception 'unarchived public job claimed'; end if;
+  insert into public.flux_studio_assets values(org,prod,1,'video',repeat('e',64),5000),(org,prod,2,'quality',repeat('d',64),300);
+  if exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today)) then raise exception 'mismatched archive attempt used'; end if;
+  update public.flux_studio_assets set attempt=1 where kind='quality';
+  if exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today+1)) then raise exception 'date before activation claimed'; end if;
+  if not exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today) j where j.state='uploading' and j.lease_id=lease) then raise exception 'eligible calendar job not claimed'; end if;
+  if exists(select 1 from public.claim_flux_studio_daily_release(org,channel,lease,today)) then raise exception 'daily job double-claimed'; end if;
+end $planned$;
 reset role;
 rollback;
+

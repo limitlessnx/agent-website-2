@@ -1,0 +1,22 @@
+# Flux Studio daily release dispatcher
+
+The production-only Trigger task checks the existing Lagos calendar at 06:00
+Africa/Lagos. It does not create calendar slots or invent publication times.
+The daily start date is explicit, so already-manual releases are skipped.
+The uploader must have an exact matching private video and QA evidence
+registered at the same archive attempt, verified technical and rights flags,
+a future scheduled time, explicit week approval, and a private queue object
+with the pinned ranges and ETags. Approved records without a trusted ingest
+receipt are not eligible.
+
+Deploy inert first, complete the virtual PostgreSQL fixture, check a real
+private object's range/ETag, check a no-write/empty worker run, then add:
+- Trigger production only: FLUX_STUDIO_DAILY_RELEASE_ENABLED=true and existing
+  automatic-worker enable flag and dedicated route secret.
+- Vercel production only: the matching automatic-worker secret, worker/public
+  enable flags and FLUX_STUDIO_DAILY_RELEASE_START (ISO Lagos date).
+- Do not set the cutoff to an already manually uploaded date. No retries
+  should send bytes within two minutes of the release. Reconcile existing
+  YouTube sessions if a scheduled upload is held; do not replace them.
+- Rollback: disable the daily Trigger task and Vercel public flag. A rollback
+  does not unschedule any already accepted YouTube release.
