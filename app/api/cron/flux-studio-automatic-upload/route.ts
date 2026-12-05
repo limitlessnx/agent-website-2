@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authorizedFluxStudioWorker, runFluxStudioUpload } from "@/lib/flux-studio-automatic-upload";
+import { authorizedFluxStudioWorker, runFluxStudioUpload, verifyFluxStudioPublishingPreflight } from "@/lib/flux-studio-automatic-upload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ export async function POST(request: Request) {
   try {
     const exactJobId = request.headers.get("x-flux-studio-job");
     const mode=request.headers.get("x-flux-studio-mode");
+    if (mode==="preflight" && !exactJobId) return reply(await verifyFluxStudioPublishingPreflight());
     if (mode && (mode!=="daily-release" || exactJobId)) return reply({error:"Invalid dispatch mode"},400);
     if (exactJobId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(exactJobId)) {
       return reply({error:"Invalid continuation job"},400);
