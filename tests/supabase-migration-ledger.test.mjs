@@ -48,6 +48,7 @@ const expectedPendingVersions = [
   "20261109090514",
   // Flux Studio delivery queue: reviewed and tested; not applied in production.
   "20261204033000",
+  "20261205120000",
 ];
 
 test("pending local migrations match the explicitly reviewed release gate", () => {
