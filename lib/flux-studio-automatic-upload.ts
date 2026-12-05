@@ -145,11 +145,7 @@ export function matchingReceipt(job: Job,result: Extract<Result,{state:"uploaded
   return result.privacy === job.visibility && !result.publishAt;
 }
 
-export async function runFluxStudioUpload(exactJobId?: string, dailyRelease=false) {
-  const startDate=process.env.FLUX_STUDIO_DAILY_RELEASE_START?.trim() ?? "";
-  if (dailyRelease && (exactJobId || process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED !== "true" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(startDate))) return {state:"disabled" as const};
-  if (exactJobId && !UUID.test(exactJobId)) throw Error("Invalid continuation job");
+async function getPublishingIntegration() {
   const config = youtubeConfig();
   if (config.handle.toLowerCase() !== "@limitlessmindhaven") throw Error("Unexpected channel");
   const rows = await supabaseServerRequest<Integration[]>(
@@ -160,6 +156,24 @@ export async function runFluxStudioUpload(exactJobId?: string, dailyRelease=fals
       integration.channel_handle?.toLowerCase() !== config.handle.toLowerCase() || !CHANNEL.test(channel)) {
     throw Error("YouTube authorization is unavailable");
   }
+  return { config, channel };
+}
+
+// Verify Trigger-to-Vercel service auth and production queue reads without a claim.
+export async function verifyFluxStudioPublishingPreflight() {
+  const { config, channel } = await getPublishingIntegration();
+  await supabaseServerRequest<Array<{id:string}>>(
+    `flux_studio_youtube_jobs?organization_id=eq.${config.orgId}&channel_id=eq.${channel}&select=id&limit=1`,
+    {method:"GET",cache:"no-store"});
+  return {state:"preflight_ok" as const};
+}
+
+export async function runFluxStudioUpload(exactJobId?: string, dailyRelease=false) {
+  const startDate=process.env.FLUX_STUDIO_DAILY_RELEASE_START?.trim() ?? "";
+  if (dailyRelease && (exactJobId || process.env.FLUX_STUDIO_PUBLIC_UPLOAD_ENABLED !== "true" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(startDate))) return {state:"disabled" as const};
+  if (exactJobId && !UUID.test(exactJobId)) throw Error("Invalid continuation job");
+  const { config, channel } = await getPublishingIntegration();
   const lease = randomUUID();
   const claim={p_org_id:config.orgId,p_channel_id:channel,p_lease_id:lease};
   const found = await supabaseServerRequest<Job[]>(dailyRelease ? "rpc/claim_flux_studio_daily_release" : "rpc/claim_flux_studio_youtube_job",{
