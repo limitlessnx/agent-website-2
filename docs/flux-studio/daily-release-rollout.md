@@ -12,8 +12,13 @@ a future scheduled time, explicit week approval, and a private queue object
 with the pinned ranges and ETags. Approved records without a trusted ingest
 receipt are not eligible.
 
-Deploy inert first, complete the virtual PostgreSQL fixture, check a real
-private object's range/ETag, check a no-write/empty worker run, then add:
+Deploy inert first. Complete the PostgreSQL fixture and check a real private
+object's authenticated ranges and ETags. Configure only the production worker
+flags and matching dedicated secret, with public uploads and daily dispatch
+still off. Run the manual `flux-studio-publishing-preflight` task; require
+`preflight_ok` to confirm service authentication, channel authorization and
+read-only queue access. Preflight never claims a job or contacts YouTube.
+Only then enable release with the full configuration:
 - Trigger production only: FLUX_STUDIO_DAILY_RELEASE_ENABLED=true and existing
   automatic-worker enable flag and dedicated route secret.
 - Vercel production only: the matching automatic-worker secret, worker/public
