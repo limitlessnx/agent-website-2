@@ -14,7 +14,7 @@ test("only explicitly approved operational tasks are scheduled",()=>{
     const source=readFileSync(file,"utf8");
     if(source.includes("schedules.task(")) scheduled.push(file);
   }
-  assert.deepEqual(scheduled.sort(),["src/trigger/gencouv-brevo-reconcile.ts","src/trigger/social-daily-publishing.ts","src/trigger/social-review-week.ts","src/trigger/limitless-installment-reminders.ts","src/trigger/tenant-reminder-sweep.ts","src/trigger/tenant-reminder-execution-drain.ts","src/trigger/tenant-appointment-reminder-drain.ts"].sort());
+  assert.deepEqual(scheduled.sort(),["src/trigger/flux-studio-automatic-upload.ts","src/trigger/gencouv-brevo-reconcile.ts","src/trigger/social-daily-publishing.ts","src/trigger/social-review-week.ts","src/trigger/limitless-installment-reminders.ts","src/trigger/tenant-reminder-sweep.ts","src/trigger/tenant-reminder-execution-drain.ts","src/trigger/tenant-appointment-reminder-drain.ts"].sort());
 });
 
 test("Gencouv Brevo schedules receipt recovery only in production", () => {
@@ -57,4 +57,13 @@ test("Flux Social keeps direct tasks but no automatic generation analytics plann
   assert.doesNotMatch(analytics,/flux-social-meta-analytics-schedule/);
   assert.doesNotMatch(weekly,/flux-social-weekly-planner/);
   assert.doesNotMatch(publisher,/flux-social-scheduler/);
+});
+
+
+test("Flux Studio daily delivery is production-only and deliberately disabled by default",()=>{
+  const studio=readFileSync("src/trigger/flux-studio-automatic-upload.ts","utf8");
+  assert.match(studio,/id:"flux-studio-daily-release"/);
+  assert.match(studio,/environments:\["PRODUCTION"\]/);
+  assert.match(studio,/process\.env\.FLUX_STUDIO_DAILY_RELEASE_ENABLED === "true"/);
+  assert.match(studio,/dispatch\(undefined,true\)/);
 });
