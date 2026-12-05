@@ -48,8 +48,8 @@ export const fluxStudioAutomaticUploadContinuation = task({
 
 export const fluxStudioDailyRelease = schedules.task({
   id:"flux-studio-daily-release",
-  // The upstream production calendar and exact stored publish_at are authoritative.
-  cron:{pattern:"0 6 * * *",timezone:"Africa/Lagos",environments:["PRODUCTION"]},
+  // Tuesday, Thursday, Saturday and Sunday in Lagos; the exact stored publish_at stays authoritative.
+  cron:{pattern:"0 6 * * 0,2,4,6",timezone:"Africa/Lagos",environments:["PRODUCTION"]},
   maxDuration:300,retry:{maxAttempts:1},
   run:async()=>process.env.FLUX_STUDIO_DAILY_RELEASE_ENABLED === "true"
     ? dispatch(undefined,true) : {state:"disabled"},
