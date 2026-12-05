@@ -1,4 +1,4 @@
-import { idempotencyKeys,task,tasks } from "@trigger.dev/sdk/v3";
+import { idempotencyKeys,schedules,task,tasks } from "@trigger.dev/sdk/v3";
 
 // Vercel owns YouTube and Supabase secrets. Trigger knows only its service auth.
 const route = "https://fluxknight.space/api/cron/flux-studio-automatic-upload";
@@ -6,13 +6,14 @@ const continuationId = "flux-studio-automatic-upload-continuation";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Continuation = {jobId:string; priorOffset:number; hops:number};
 
-async function dispatch(previous?: Continuation) {
+async function dispatch(previous?: Continuation,dailyRelease=false) {
   if (process.env.FLUX_STUDIO_AUTOMATIC_WORKER_ENABLED !== "true") return {state:"disabled"};
   if (previous && (!uuid.test(previous.jobId) || !Number.isSafeInteger(previous.hops) || previous.hops<1 || previous.hops>24 ||
       !Number.isSafeInteger(previous.priorOffset) || previous.priorOffset<0)) throw Error("Invalid Flux Studio continuation");
   const secret=process.env.FLUX_STUDIO_AUTOMATIC_WORKER_SECRET?.trim();
   if (!secret || secret.length<32) throw Error("Flux Studio worker secret is unavailable");
   const headers: Record<string,string>={Authorization:`Bearer ${secret}`};
+  if (dailyRelease) headers["x-flux-studio-mode"]="daily-release";
   if (previous) headers["x-flux-studio-job"]=previous.jobId;
   const response=await fetch(route,{method:"POST",headers,redirect:"error",signal:AbortSignal.timeout(275_000)});
   if (!response.ok) throw Error(`Flux Studio automatic worker HTTP ${response.status}`);
@@ -42,4 +43,14 @@ export const fluxStudioAutomaticUploadContinuation = task({
   id:continuationId,
   maxDuration:300,retry:{maxAttempts:1},
   run:async(payload:Continuation)=>dispatch(payload),
+});
+
+
+export const fluxStudioDailyRelease = schedules.task({
+  id:"flux-studio-daily-release",
+  // The upstream production calendar and exact stored publish_at are authoritative.
+  cron:{pattern:"0 6 * * *",timezone:"Africa/Lagos",environments:["PRODUCTION"]},
+  maxDuration:300,retry:{maxAttempts:1},
+  run:async()=>process.env.FLUX_STUDIO_DAILY_RELEASE_ENABLED === "true"
+    ? dispatch(undefined,true) : {state:"disabled"},
 });
