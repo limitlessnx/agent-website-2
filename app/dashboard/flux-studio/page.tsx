@@ -12,7 +12,7 @@ export default async function FluxStudioHome({searchParams}:{searchParams:Promis
   const {youtube}=await searchParams;
   const canConnect=studio.state==="ready" && (()=>{try{return youtubeConfig().orgId===studio.actor.organizationId;}catch{return false;}})();
   return <main className="admin-page">
-    <section className="portal-command-hero"><div><p className="portal-kicker">Fluxknight · Internal media studio</p><h1>Flux Studio</h1><p>Limitlessmind Music · Personal channel production workspace</p></div><Link href="/dashboard/platform">Platform Control Center</Link></section>
+    <section className="portal-command-hero"><div><p className="portal-kicker">Fluxknight · Internal media studio</p><h1>Flux Studio</h1><p>Limitlessmind Music · Personal channel production workspace</p></div><Link href="/dashboard/platform">Platform Control Center</Link><Link href="/dashboard/flux-studio/channels">Manage channels</Link></section>
     <section className="portal-card"><h2>YouTube connection</h2><p>Production authorization for channel verification and video uploads. This grants offline access; no automatic uploads will start on connection.</p>
       <p role="status">{studio.state==="ready" && studio.youtubeVerified?"Channel verified; production upload authorization saved.":youtube?"Authorization not completed or not yet verified.":canConnect?"Ready to authorize the configured channel.":"Connection unavailable until the workspace and OAuth configuration are verified."}</p>
       <form method="post" action="/api/flux-studio/youtube/connect"><button className="portal-button" type="submit" disabled={!canConnect}>Connect YouTube</button></form>

@@ -21,4 +21,4 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: ./node_modules/.bin/tsc --noEmit
-      - run: node --test tests/flux-studio-home.test.cjs tests/flux-studio-youtube.test.cjs tests/flux-studio-upload.test.cjs tests/flux-studio-series.test.cjs
+      - run: node --test tests/flux-studio-home.test.cjs tests/flux-studio-youtube.test.cjs tests/flux-studio-upload.test.cjs tests/flux-studio-series.test.cjs tests/flux-studio-channel-profile.test.cjs
