@@ -291,8 +291,10 @@ test('confirmed sends recur every two weeks at 19:30 Lagos until paid; missed wi
        values ($1,$4,'before',3,'whatsapp',true),($2,$4,'on',0,'whatsapp',true),($3,$4,'after',3,'whatsapp',true)`,
       [TEMPLATE_BEFORE, TEMPLATE_ON, TEMPLATE_AFTER, A],
     );
+    // Keep the synthetic contract active well past the time-relative assertions.
+    const final = (await db.query("select (current_date + 120)::text as final_due_date")).rows[0].final_due_date;
     const dueA = (await db.query("select (current_date + 10)::text as due_date")).rows[0].due_date;
-    await addPlan(db, PLAN_A, A, { due: dueA });
+    await addPlan(db, PLAN_A, A, { due: dueA, final });
     await db.query('update payment_plans set reminder_template_id=$1 where id=$2', [TEMPLATE_ON, PLAN_A]);
     const firstAt = (await plan(db, PLAN_A)).next_reminder_at;
     const expectedFirst = (await db.query("select (((($1::date)::timestamp + interval '19 hours 30 minutes') at time zone 'Africa/Lagos')) as at", [dueA])).rows[0].at;
@@ -330,7 +332,7 @@ test('confirmed sends recur every two weeks at 19:30 Lagos until paid; missed wi
     assert.equal(state.next_reminder_at.toISOString(), nextInstallmentAt.toISOString());
 
     const dueB = (await db.query("select (current_date + 20)::text as due_date")).rows[0].due_date;
-    await addPlan(db, PLAN_B, A, { due: dueB, frequency: 'monthly' });
+    await addPlan(db, PLAN_B, A, { due: dueB, frequency: 'monthly', final });
     await db.query('update payment_plans set reminder_template_id=$1 where id=$2', [TEMPLATE_ON, PLAN_B]);
     const monthlyFirstAt = (await plan(db, PLAN_B)).next_reminder_at;
     const monthlySuccess = await db.query(
@@ -353,7 +355,7 @@ test('confirmed sends recur every two weeks at 19:30 Lagos until paid; missed wi
     assert.equal(state.next_reminder_at.toISOString(), scheduledBeforeFailure.toISOString());
 
     const missedDueDate = (await db.query("select (current_date - 40)::text as due_date")).rows[0].due_date;
-    await addPlan(db, PLAN_C, A, { due: missedDueDate });
+    await addPlan(db, PLAN_C, A, { due: missedDueDate, final });
     await db.query('update payment_plans set reminder_template_id=$1 where id=$2', [TEMPLATE_ON, PLAN_C]);
     const missedAt = (await db.query("select (((($1::date)::timestamp + interval '19 hours 30 minutes') at time zone 'Africa/Lagos')) as at", [missedDueDate])).rows[0].at;
     await db.query(
@@ -377,7 +379,7 @@ test('confirmed sends recur every two weeks at 19:30 Lagos until paid; missed wi
     );
 
     const dueD = (await db.query("select (current_date + 10)::text as due_date")).rows[0].due_date;
-    await addPlan(db, PLAN_D, B, { due: dueD });
+    await addPlan(db, PLAN_D, B, { due: dueD, final });
     await db.query('insert into payment_records(payment_plan_id,organization_id,amount) values ($1,$2,100)', [PLAN_D, B]);
     state = await plan(db, PLAN_D);
     assert.equal(state.next_due_date.toISOString().slice(0, 10), dueD);
