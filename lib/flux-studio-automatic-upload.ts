@@ -129,7 +129,7 @@ async function checkPublicationPolicy(job: Job, sendingMedia = false) {
 }
 
 export function youtubeMetadata(job: Job) {
-  return {title:job.title,description:job.description,size:job.size_bytes,tags:job.tags,
+  return {title:job.title,description:job.description,size:job.size_bytes,tags:job.tags.join(", "),
     visibility: job.publish_at ? "private" : job.visibility,publishAt:job.publish_at,
     madeForKids:false,synthetic:true,confirmed:true};
 }
