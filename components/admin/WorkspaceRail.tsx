@@ -20,6 +20,7 @@ const fluxknight: Item[] = [
   { href: "/dashboard/activity", label: "Activity", Icon: Activity },
   { href: "/dashboard/workflows", label: "Automations", Icon: Zap },
   { href: "/dashboard/social", label: "Socials", Icon: Megaphone },
+  { href: "/dashboard/flux-studio", label: "Flux Studio", Icon: Activity },
 ];
 
 const limitless: Item[] = [
