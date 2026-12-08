@@ -87,6 +87,23 @@ test("planned public publication uses the exact planned timestamp and requires m
   assert.equal(api.matchingReceipt(job,{state:"uploaded",videoId:"abcdefghijk",privacy:"private"}),false);
   assert.throws(()=>api.validateJob({...job,rights_verified:false},org,channel));
 });
+test("queued tags pass through the real YouTube upload validator",()=>{
+  const {api}=mock();
+  const series=load(path.resolve("lib/flux-studio-series.ts"),{},"",{TextEncoder});
+  const {normalizeUpload}=load(path.resolve("lib/flux-studio-upload.ts"),{
+    "server-only":{},
+    "@/lib/flux-studio-youtube":{},
+    "@/lib/flux-studio-series":series,
+    "@/lib/supabase-server-rest":{},
+  });
+  const tags=["tokyo night","deep focus music","coding ambient"];
+  const job={...base,visibility:"public",publish_at:new Date(Date.now()+3600000).toISOString(),tags};
+  const {metadata}=normalizeUpload(api.youtubeMetadata(job));
+  assert.deepEqual(Array.from(metadata.snippet.tags),tags);
+  assert.equal(metadata.status.privacyStatus,"private");
+  assert.equal(metadata.status.publishAt,job.publish_at);
+  assert.equal(normalizeUpload(api.youtubeMetadata({...base,tags:[]})).metadata.snippet.tags,undefined);
+});
 test("continuation passes only the exact job key to the server-side claim",async()=>{
   const {api,calls}=mock("existing");
   assert.equal((await api.runFluxStudioUpload(id)).state,"uploaded");
