@@ -124,6 +124,7 @@ function makeAdmin({ messages = [], customer = {}, stage = null, preferences = n
     state,
     events,
     from(table) {
+      if (table === "organizations") return builder("organization");
       if (table === "crm_messages") return builder("messages");
       if (table === "crm_customers") return builder("customer");
       if (table === "organization_customer_stages") return builder("stage");

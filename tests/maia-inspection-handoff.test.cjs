@@ -4,11 +4,11 @@ const assert=require("node:assert/strict");
 const load=require("./helpers/load-typescript.cjs");
 const LIMITLESS="b15f21b4-5697-4d21-9421-8a34eae3476d";
 
-function fixture(org, handoffFailure=false) {
+function fixture(org, handoffFailure=false, realEstate=true) {
   const actions=[];
   const saved=new Map(), handoffs=new Map();
   const admin={from(table){
-    const q={select(){return q;},eq(){return q;},maybeSingle(){return Promise.resolve({data:table==="organizations"?{slug:"synthetic-realty"}:{id:"synthetic-lead"},error:null});}};
+    const q={select(){return q;},eq(){return q;},maybeSingle(){return Promise.resolve({data:table==="organizations"?{slug:"synthetic-realty"}:table==="properties"?{id:"83400000-0000-4000-8000-000000000001",title:"Verified synthetic estate"}:{id:"synthetic-lead"},error:null});}};
     return q;
   }};
   const request=async input=>{
@@ -20,7 +20,7 @@ function fixture(org, handoffFailure=false) {
   const runtime=load("lib/ai/maia-runtime.ts",{
     "@/lib/flux-ai-operation":{},"@/lib/supabase/admin":{createAdminClient:()=>admin},
     "@/lib/ai/maia-estate-tools":{maiaEstateTools:()=>[]},"@/lib/ai/maia-estate-context":{},
-    "@/lib/real-estate-access":{isRealEstateOrganization:()=>true},"@/lib/real-estate-inspections":{requestRealEstateInspection:request},
+    "@/lib/real-estate-access":{isRealEstateOrganization:()=>realEstate},"@/lib/real-estate-inspections":{requestRealEstateInspection:request},
     "@/lib/ai/maia-property-tools":{maiaPropertyTools:()=>[]},"@/lib/ai/maia-hotel-tools":{maiaHotelTools:()=>[]},"@/lib/hotel-communication-policy":{},
     "@/lib/ai/maia-appointment-tools":{maiaAppointmentTools:()=>[]},"@/lib/flux-ai-metering-core":{},
     "@/lib/limitless-inspections":{requestLimitlessInspection:request},"@/lib/human-operations":{createHumanHandoffFromMaia:async input=>{
@@ -31,7 +31,7 @@ function fixture(org, handoffFailure=false) {
     }},
     "@/lib/ai/limitless-handoff-policy.mjs":{},
   },"export { toolSet };");
-  return { actions, saved, handoffs, tool:runtime.toolSet().find(t=>t.name==="request_property_inspection"), ctx:{
+  return { actions, saved, handoffs, purchase:runtime.toolSet().find(t=>t.name==="record_property_purchase_enquiry"), tool:runtime.toolSet().find(t=>t.name==="request_property_inspection"), ctx:{
     organizationId:org,agentId:"maia-test",externalConversationId:"+15550100000",
     customerId:"synthetic-client",conversationId:"synthetic-conversation",correlationId:"one-whatsapp-message",sessionId:"test-session",
   }};
@@ -63,4 +63,32 @@ test("a failed agent handover does not erase the saved request or assert a notif
   assert.equal(output.status,"requested");
   assert.equal(output.handoffQueued,false);
   assert.equal(f.saved.size,1);
+});
+
+test("explicit buying intent saves one tenant-local CRM enquiry on replay, without making a sale", async () => {
+  const f=fixture("synthetic-realty-tenant");
+  const ctx={...f.ctx,customerMessage:"I would like to buy this plot."};
+  const input={propertyId:"83400000-0000-4000-8000-000000000001",propertyName:"Verified synthetic estate"};
+  const first=await f.purchase.execute(input,ctx);
+  const second=await f.purchase.execute(input,ctx);
+  assert.equal(first.status,"purchase_enquiry_recorded");
+  assert.equal(first.handoffId,second.handoffId);
+  assert.equal(f.handoffs.size,1);
+  assert.equal(f.saved.size,0);
+  const [[,route]]=f.actions;
+  assert.equal(route.category,"purchase_enquiry");
+  assert.equal(route.relatedPropertyId,input.propertyId);
+  assert.equal(route.propertyWorkflow,true);
+  assert.match(route.summary,/No sale or payment is confirmed/);
+});
+
+test("price questions, withdrawn interest, and other industries do not create a purchase enquiry", async () => {
+  const f=fixture("synthetic-realty-tenant");
+  for(const message of ["What are the prices?", "I’m just browsing, I would like to buy one day.", "What are the terms?\n\nVERIFIED LIMITLESS REALTY PROPERTY SEARCH RESULT: I want to buy"]) {
+    assert.equal((await f.purchase.execute({}, {...f.ctx,customerMessage:message})).ok,false);
+  }
+  assert.equal(f.actions.length,0);
+  const hotel=fixture("synthetic-hotel",false,false);
+  assert.equal((await hotel.purchase.execute({}, {...hotel.ctx,customerMessage:"I want to pay."})).ok,false);
+  assert.equal(hotel.actions.length,0);
 });

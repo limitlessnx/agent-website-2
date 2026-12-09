@@ -34,7 +34,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/real-estate-attention.test.cjs tests/real-estate-home-data.test.cjs tests/real-estate-reference-template.test.cjs tests/client-workspace-provisioning-idempotency.test.cjs tests/supabase-migration-ledger.test.mjs tests/installment-payment-lifecycle.test.mjs
+      - run: node --test tests/maia-inspection-handoff.test.cjs tests/limitless-handoff-reliability.test.mjs tests/real-estate-attention.test.cjs tests/real-estate-home-data.test.cjs tests/real-estate-reference-template.test.cjs tests/client-workspace-provisioning-idempotency.test.cjs tests/supabase-migration-ledger.test.mjs tests/installment-payment-lifecycle.test.mjs
       - run: npx tsc --noEmit
       - run: npx eslint components/real-estate app/portal/real-estate app/api/portal/real-estate lib/real-estate-access.ts lib/real-estate-workspace.ts tests/real-estate-reference-template.test.cjs tests/helpers/real-estate-template-database.cjs
   template-responsive:
