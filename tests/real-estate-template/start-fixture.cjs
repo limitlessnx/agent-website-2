@@ -58,6 +58,14 @@ const server = http.createServer((request, response) => {
     );
   }
   let result = fixture(url);
+  if (mode === "internal-inspection") {
+    const propertyId="73400000-0000-4000-8000-000000000002";
+    if (table==="real_estate_inspections") result=[{id:"73400000-0000-4000-8000-000000000001",organization_id:orgId,
+      status:"requested",property_id:propertyId,property_query_text:"Synthetic estate inspection",
+      property_verification_status:"verified",timezone:"Africa/Lagos",metadata:{requested_local_date:"2030-01-04"}}];
+    if (table==="properties") result=[{id:propertyId,title:"Synthetic estate",status:"active"}];
+    if (table==="appointment_calendar_resources") result=[];
+  }
   if (table === "organizations") result = [{id:orgId,slug:`qa-${industries[index]}`,name:"Synthetic organization",status:"active",metadata:{industry:industries[index],workspace_mode:mode.startsWith("free")?"free":"configured",qa_test:true,outbound_disabled:true}}];
   if (table === "client_onboarding_profiles") result = [{...(Array.isArray(result)?result[0]:{}),id:`profile-${orgId}`,organization_id:orgId,user_id:user,business_name:"An organization with a deliberately long business name for responsive checks",industry:mode==="unknown"?"An unlisted organization":industries[index],business_knowledge:{},status:"configuration",whatsapp_preferences:{},requested_agents:[],channels:[],existing_tools:[]}];
   if (table === "client_onboarding_profiles" && progressUser === user && mode.startsWith("progress-")) {

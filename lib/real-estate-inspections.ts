@@ -360,8 +360,39 @@ export async function reconcileRealEstateInspectionFromAppointment(input: {
   return { inspection: confirmed, status: nextStatus, jobs, eventId: input.eventId || null };
 }
 
+export async function recordInternalRealEstateBooking(input: {
+  organizationId: string; inspectionId: string; actorId: string;
+  action: "confirm" | "reschedule" | "cancel"; propertyId?: string | null;
+  localStart?: string | null; durationMinutes?: number;
+}) {
+  const inspection = await loadRealEstateInspection(input.organizationId, input.inspectionId);
+  const duration = input.durationMinutes ?? 60;
+  let start: string | null = null;
+  let end: string | null = null;
+  if (input.action !== "cancel") {
+    if (!input.localStart) throw new Error("Enter the inspection date and time.");
+    if (!Number.isInteger(duration) || duration < 15 || duration > 480) throw new Error("Choose a duration of 15 to 480 minutes.");
+    start = asFutureIso(realEstateDateTimeToIso(input.localStart, inspection.timezone));
+    end = new Date(Date.parse(start) + duration * 60000).toISOString();
+  }
+  const { data, error } = await admin().rpc("record_real_estate_internal_booking", {
+    p_organization_id: input.organizationId, p_inspection_id: input.inspectionId, p_actor_id: input.actorId,
+    p_action: input.action, p_property_id: input.propertyId || null, p_start_at: start, p_end_at: end,
+  });
+  if (error) {
+    if (error.code === "23514" && error.message?.includes("TENANT_APPOINTMENT_CAPACITY_REACHED")) {
+      throw new Error("This time is at capacity. Choose another time.");
+    }
+    throw new Error(error.message || "The inspection booking could not be saved.");
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("No booking was recorded.");
+  return row as RealEstateInspection;
+}
+
 export async function rescheduleRealEstateInspection(input: { organizationId: string; inspectionId: string; sourceSystemId: string; requestedStartAt: string; requestedEndAt?: string | null; timezone?: string | null; reason?: string | null;actorId?:string|null }) {
   const inspection = await loadRealEstateInspection(input.organizationId, input.inspectionId);
+  if (inspection.metadata?.confirmation_mode === "internal") throw new Error("Manage this in-app booking from Real Estate → Inspections.");
   if (!["booked", "rescheduled"].includes(inspection.status) || !inspection.canonical_appointment_id) throw new Error("Only a canonical booked inspection can be rescheduled.");
   const schedulingTimezone=validateTimeZone(text(input.timezone,80)||inspection.timezone);
   const startAt = asFutureIso(realEstateDateTimeToIso(input.requestedStartAt,schedulingTimezone));
@@ -376,6 +407,7 @@ export async function rescheduleRealEstateInspection(input: { organizationId: st
 
 export async function cancelRealEstateInspection(input: { organizationId: string; inspectionId: string; sourceSystemId?: string | null; reason?: string | null;actorId?:string|null }) {
   const inspection = await loadRealEstateInspection(input.organizationId, input.inspectionId);
+  if (inspection.metadata?.confirmation_mode === "internal") throw new Error("Manage this in-app booking from Real Estate → Inspections.");
   if (!inspection.canonical_appointment_id || !input.sourceSystemId) {
     const cancelled = await admin().rpc("cancel_real_estate_inspection_with_audit", { p_organization_id: input.organizationId, p_inspection_id: input.inspectionId, p_reason: input.reason || null,p_actor_id:input.actorId||"system:real_estate" });
     if (cancelled.error) throw cancelled.error;
