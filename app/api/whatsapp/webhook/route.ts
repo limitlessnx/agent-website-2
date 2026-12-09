@@ -1,3 +1,4 @@
+import { observeMaiaCallDuration } from "@/lib/runtime/verified-communication-usage";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { tasks } from "@trigger.dev/sdk";
@@ -435,6 +436,18 @@ export async function POST(request: NextRequest) {
           contactName,
           phoneNumberId,
         };
+        if (tenant?.mode === "maia" && call.event === "terminate" && call.id) {
+          try {
+            const evidence = await observeMaiaCallDuration(createAdminClient(), {
+              organizationId: tenant.organizationId, agentId: tenant.agentId, phoneNumberId, callId: call.id,
+              event: rawCall.event, status: rawCall.status, duration: rawCall.duration,
+            });
+            if (evidence === "unlinked" || evidence === "conflict") console.warn("[whatsapp-webhook] Maia call duration needs reconciliation", { evidence });
+          } catch {
+            // Observation must not disrupt the established media or receipt processing path.
+            console.warn("[whatsapp-webhook] Maia call usage evidence unavailable");
+          }
+        }
         if (!tenant || tenant.mode !== "maia" || !call.id || !call.from) {
           voiceCallsIgnored += 1;
           continue;
