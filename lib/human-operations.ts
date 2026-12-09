@@ -760,6 +760,8 @@ export async function createHumanHandoffFromMaia(input:{
   nextAction?:string|null;
   assignedMembershipId?:string|null;
   correlationId?:string|null;
+  relatedPropertyId?:string|null;
+  propertyWorkflow?:boolean;
 }){
   const admin=createAdminClient();
   const isLimitlessRealty=input.organizationId===LIMITLESS_REALTY_ORGANIZATION_ID;
@@ -776,7 +778,7 @@ export async function createHumanHandoffFromMaia(input:{
     category,
     payload,
   });
-  if(isLimitlessRealty){
+  if(isLimitlessRealty || input.propertyWorkflow === true){
     return createLimitlessHumanHandoff({
       admin,
       input,

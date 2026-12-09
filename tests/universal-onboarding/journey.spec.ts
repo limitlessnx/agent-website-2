@@ -79,7 +79,7 @@ test("saved setup supports a private Maia preview without connecting channels", 
   await expect(page.getByRole("button", { name: "Test Maia", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Test Maia", exact: true }).click();
   await expect(page.getByRole("region", { name: "Maia private preview" })).toContainText("Synthetic Maia preview reply");
-  expect(calls).toHaveLength(1); await expect(page.getByText(/cannot contact customers, make bookings or change records/)).toBeVisible();
+  expect(calls).toHaveLength(1); await expect(page.getByRole("paragraph").filter({ hasText: /This uses your saved business details.*cannot contact customers, make bookings or change records/ })).toBeVisible();
   await page.getByRole("button", { name: "Test Maia", exact: true }).click(); await expect.poll(() => calls.length).toBe(2); expect(calls[1]).toBe(calls[0]);
   await expect(page.getByRole("button", { name: "Test Maia", exact: true })).toBeEnabled();
   await page.getByLabel("What should Maia help your customers with?", { exact: true }).fill("Updated saved instructions for " + info.project.name);
