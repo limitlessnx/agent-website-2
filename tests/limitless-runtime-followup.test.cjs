@@ -30,6 +30,7 @@ function fixture(lead = null) {
     '@/lib/hotel-communication-policy': { isHotelOrganization: () => false },
     '@/lib/ai/maia-appointment-tools': { maiaAppointmentTools: () => [] },
     '@/lib/ai/limitless-handoff-policy.mjs': { buildLimitlessHandoffAcknowledgement: () => 'Handoff recorded.' },
+    '@/lib/runtime/operation-metering': load('lib/runtime/operation-metering.ts'),
     '@/lib/flux-ai-metering-core': {},
     '@/lib/flux-ai-operation': { withFluxAiOperation: async () => { throw Error('Consent-guard test must not dispatch model work'); } },
     '@/lib/limitless-inspections': {},

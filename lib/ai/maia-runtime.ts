@@ -1,3 +1,4 @@
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { withFluxAiOperation } from "@/lib/flux-ai-operation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { maiaEstateTools } from "@/lib/ai/maia-estate-tools";
@@ -603,7 +604,10 @@ export async function runMaia(input: MaiaRuntimeInput) {
     steps += 1;
     await preflightChargeableFluxAi({ organizationId: input.organizationId, feature: "core_ai_support", action: "web_ai" });
     const modelStartedAt = Date.now();
-    const payload = await withFluxAiOperation({organizationId:input.organizationId,feature:"core_ai_support",action:"web_ai",source:"maia_runtime",context:{agent_id:input.agentId,session_id:session.id,step:steps},operationId:operationId+":"+steps,request:{agentId:input.agentId,model:model.id,messages},failure:"ai"},
+    const payload = await withFluxAiOperation({organizationId:input.organizationId,feature:"core_ai_support",action:"web_ai",source:"maia_runtime",context:{agent_id:input.agentId,session_id:session.id,step:steps,
+      ...operationMeteringMetadata({organizationId:input.organizationId,executionAnchor:input.correlationId,step:String(steps),
+        lane:"maia_dedicated",kind:"ai_request",channel:input.channel==="whatsapp"?"whatsapp":input.channel==="voice"?"voice":"web",
+        unit:"request",feature:"core_ai_support",credit:{mode:"reservation",source:"maia_runtime",action:"web_ai"}})},operationId:operationId+":"+steps,request:{agentId:input.agentId,model:model.id,messages},failure:"ai"},
       () => callOpenAI(model, messages, tools), value => ({accepted:true,provider:model.provider,model:model.model_key,reference:typeof value.id === "string" ? value.id : null,usage:chatUsage(value)}));
     modelMs += Date.now() - modelStartedAt;
     const choice = payload?.choices?.[0];

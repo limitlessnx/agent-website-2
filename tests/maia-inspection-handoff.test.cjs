@@ -25,6 +25,7 @@ function fixture(org, handoffFailure=false, realEstate=true, matchingConversatio
     return saved.get(token);
   };
   const runtime=load("lib/ai/maia-runtime.ts",{
+    "@/lib/runtime/operation-metering":load("lib/runtime/operation-metering.ts"),
     "@/lib/flux-ai-operation":{},"@/lib/supabase/admin":{createAdminClient:()=>admin},
     "@/lib/ai/maia-estate-tools":{maiaEstateTools:()=>[]},"@/lib/ai/maia-estate-context":{},
     "@/lib/real-estate-access":{isRealEstateOrganization:()=>realEstate},"@/lib/real-estate-inspections":{requestRealEstateInspection:request},

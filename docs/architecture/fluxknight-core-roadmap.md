@@ -30,6 +30,19 @@ Use exact status counts from `workflow_runs`, restricted to current production r
 
 Map durable inbound/claim, execution, entity transition and receipt IDs for one synthetic dedicated and one generic real-estate flow, plus one approved Leo execution. Determine who writes each table and which retries share an ID. Add a read-only, separately labelled operational coverage view or tests before routing any more traffic. Require tenant boundaries, unknown outcomes, shared repeat-safe operation IDs, and replay suppression to hold before routing canaries. Retain all incumbents until sustained operation and rollback evidence.
 
+### A2: organization-level metering readiness, not enforcement
+
+Keep Flux Credit reservations, wallet and ledger as the **only financial source of truth**. A shared server-side [operation metering context](../../lib/runtime/operation-metering.ts) labels an existing observation with organization UUID, persisted execution anchor, unique sibling operation key, kind (AI, workflow, communication or third-party), channel, unit, existing feature key when known, and credit link. This is join evidence, not authority, measured duration, guaranteed delivery, a rate, a new charge or an idempotency lock. Do not infer unknown usage from missing rows. Receipt acceptance, delivery, usage quantity and wallet settlement each require their own evidence. Do not reset existing keys; in particular, a provider retry, execution replay or later receipt may not create a second logical charge.
+
+| Lane | What A2 connects | What remains before any quota enforcement |
+| --- | --- | --- |
+| Dedicated Maia | Persisted inbound event joins to existing AI reservation completion/ledger metadata and outbound CRM receipt reference. One inbound anchor, distinct model steps and outbound effect. | Provider delivery and AI spend use distinct evidence; don't add a charge for reply metadata. Test real receipts only in a controlled, authorized environment. |
+| Generic tenant Maia | Inbound claim and runtime execution join to existing AI ledger usage and outbound CRM evidence. | Post-call legacy credit writer is not a reservation; prove crash/retry idempotency before changing it. No model call, route or charge was moved in A2. |
+| Leo / workflow registry | Approved Leo CRM action records the same scoped operation in the saved acceptance and CRM record. Registered workflow results tag a tenant only when the persisted run has a canonical UUID. Failed registry runs remain traceable by existing run ID, organization and status. | Observe-only, not new debits. Generic Trigger and unlinked legacy runs still need lane-by-lane mapping. No silent inference from slugs or caller parameters. |
+| Email, voice and other providers | Email/voice outcome persistence already keys Flux Credit evidence by scoped execution/call/receipt IDs. New adapters can use the same taxonomy without a new ledger. | Inventory unmapped calls, storage/rendering, and provider receipts, document units and retry boundaries; implement coverage only with explicit wallet rules and validated ownership. |
+
+Keep quota evaluation and spending checks at the existing organization-side authorization/reservation boundaries; use provider/ledger receipts for actuals and explicit prices for projections. The later phase owns 30-day trial timing, per-feature quotas, organization spending ceilings, counters/windows, and upgrades. No new policy or default rate in A2; fixture tests use no real providers or balances.
+
 ## Ordered portfolio
 
 | Milestone | Reuse, deliver and verify |

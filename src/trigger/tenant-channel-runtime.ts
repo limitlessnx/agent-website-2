@@ -2,6 +2,7 @@ import { logger, task } from "@trigger.dev/sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AgentRuntimeSDK } from "@/lib/ai-runtime/sdk";
 import { internalRuntimeIdentity, runPhase12Agent } from "@/lib/ai-runtime/migration";
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { sendWhatsAppMessage } from "@/lib/whatsapp-delivery";
 import { addCanonicalCrmMessage, getOrCreateCanonicalConversation, resolveCanonicalCustomer } from "@/lib/canonical-customer";
 import { preflightChargeableFluxAi, recordChargeableFluxAiUsage } from "@/lib/flux-ai-metering-core";
@@ -259,6 +260,9 @@ export const tenantWhatsAppInbound = task({
           source_system_id:payload.sourceSystemId,
           inbound_event_id:inbound.id,
           runtime_execution_id:result.executionId,
+          ...operationMeteringMetadata({organizationId:payload.organizationId,executionAnchor:inbound.id,step:"reason",
+            lane:"maia_tenant",kind:"ai_request",channel:"whatsapp",unit:"request",feature:"core_ai_support",
+            credit:{mode:"ledger",source:"tenant_whatsapp_runtime",action:"whatsapp_ai"}}),
         },
       });
 
@@ -301,7 +305,9 @@ export const tenantWhatsAppInbound = task({
             content:result.reply,
             externalMessageId:delivery.providerMessageId||`whatsapp-runtime:${result.executionId}`,
             status:delivery.providerMessageId?"sent":"queued",
-            metadata:{runtime_execution_id:result.executionId,provider:payload.provider},
+            metadata:{runtime_execution_id:result.executionId,provider:payload.provider,inbound_event_id:inbound.id,
+              ...operationMeteringMetadata({organizationId:payload.organizationId,executionAnchor:inbound.id,step:"reply",
+                lane:"maia_tenant",kind:"communication",channel:"whatsapp",unit:"message",credit:{mode:"unlinked"}})},
           });
         }
       }
