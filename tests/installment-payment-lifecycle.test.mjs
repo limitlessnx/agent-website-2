@@ -5,6 +5,7 @@ import load from "./helpers/load-typescript.cjs";
 
 // Domain/scheduling fixture only; real hold/settlement behavior is tested in flux-ai-operation.test.cjs.
 const operationBoundary = { withFluxAiOperation: async (_input, run) => run() };
+const metering = load("lib/runtime/operation-metering.ts");
 const billingPlans = load("lib/fluxknight-plans.ts");
 const read = (path) => readFileSync(path, "utf8");
 const actions = () => read("app/dashboard/limitless/payments/actions.ts");
@@ -16,6 +17,7 @@ const phoneContract = load("lib/limitless-followup-contract.ts", {}, "export { L
 const scheduleHelpers = load("lib/limitless-installment-reminder-runtime.ts", {
   "@/lib/supabase/admin": { createAdminClient: () => ({}) },
   "@/lib/whatsapp-delivery": { sendWhatsAppMessage: async () => ({}) },
+  "@/lib/runtime/operation-metering": metering,
   "@/lib/flux-ai-operation": operationBoundary,
   "@/lib/fluxknight-plans": billingPlans,
   "@/lib/flux-credits": { assertFluxFeatureAccess: async () => {}, reserveFluxCredits: async () => ({}) },
@@ -154,6 +156,7 @@ test("manual retry makes no provider call for an opted-out linked or phone-match
     const runtimeModule = load("lib/limitless-installment-reminder-runtime.ts", {
       "@/lib/supabase/admin": { createAdminClient: () => ({ from: (table) => new Query(table) }) },
       "@/lib/whatsapp-delivery": { sendWhatsAppMessage: async () => { providerCalled = true; return {}; } },
+      "@/lib/runtime/operation-metering": metering,
       "@/lib/flux-ai-operation": operationBoundary,
   "@/lib/fluxknight-plans": billingPlans,
   "@/lib/flux-credits": { assertFluxFeatureAccess: async () => {}, reserveFluxCredits: async () => ({ ok: true }) },
@@ -240,6 +243,7 @@ test("Limitless invalid monetary fields create no attempt and authorization deni
     const runtimeModule = load("lib/limitless-installment-reminder-runtime.ts", {
       "@/lib/supabase/admin": { createAdminClient: () => ({ from: (table) => new Query(table) }) },
       "@/lib/whatsapp-delivery": { sendWhatsAppMessage: async () => { providerCalled = true; return { providerMessageId: "sent" }; } },
+      "@/lib/runtime/operation-metering": metering,
       "@/lib/flux-ai-operation": operationBoundary,
   "@/lib/fluxknight-plans": billingPlans,
   "@/lib/flux-credits": { assertFluxFeatureAccess: async () => {}, reserveFluxCredits: async () => ({ ok: true }) },
@@ -281,6 +285,7 @@ test("Limitless invalid monetary fields create no attempt and authorization deni
       rpc: async (name, args) => { assert.equal(name, "authorize_limitless_installment_reminder_send"); rpcArgs = args; return { data: { authorized: false, reason: "customer_opted_out" }, error: null }; },
     }) },
     "@/lib/whatsapp-delivery": { sendWhatsAppMessage: async () => { providerCalled = true; return { providerMessageId: "sent" }; } },
+    "@/lib/runtime/operation-metering": metering,
     "@/lib/flux-ai-operation": operationBoundary,
   "@/lib/fluxknight-plans": billingPlans,
   "@/lib/flux-credits": { assertFluxFeatureAccess: async () => {}, reserveFluxCredits: async () => ({ ok: true }) },
@@ -342,13 +347,15 @@ test("explicit provider rejection remains manually retryable after the one-use s
     frequency: "biweekly", next_due_date: "2026-11-01", final_due_date: null, reminder_template_id: "template-a",
     handover_agent_name: "Agent", handover_agent_phone: "2348000000000", status: "active", reminders_enabled: true,
   };
-  const attempt = { id: "attempt-a", organization_id: LIMITLESS_ID, payment_plan_id: "plan-a", reminder_template_id: "template-a", scheduled_for: "2026-11-01T18:30:00.000Z", status: "failed", retry_count: 1, send_authorized_at: "2026-10-28T08:00:00.000Z" };
+  const attemptId = "10000000-0000-4000-8000-000000000013";
+  const attempt = { id: attemptId, organization_id: LIMITLESS_ID, payment_plan_id: "plan-a", reminder_template_id: "template-a", scheduled_for: "2026-11-01T18:30:00.000Z", status: "failed", retry_count: 1, send_authorized_at: "2026-10-28T08:00:00.000Z" };
   const template = { id: "template-a", organization_id: LIMITLESS_ID, name: "On", timing_direction: "on", timing_days: 0, channel: "whatsapp", message_template: "Hello {{client_name}} {{property_title}} {{amount_paid}} {{outstanding_balance}} {{handover_agent_name}} {{handover_agent_phone}} {{company_name}}", enabled: true };
   const variableKeys = ["client_name", "property_title", "amount_paid", "outstanding_balance", "handover_agent_name", "handover_agent_phone", "company_name"];
   const approved = { template_name: "approved", language_code: "en", variable_keys: variableKeys, metadata: { approved_variable_order: variableKeys, company_name: "Company" }, status: "active" };
   const updates = [];
   const authorizationCalls = [];
   let providerCalls = 0;
+  let meteringInput;
 
   class RetryQuery {
     constructor(table) { this.table = table; this.filters = {}; this.updateValues = null; }
@@ -360,7 +367,7 @@ test("explicit provider rejection remains manually retryable after the one-use s
     maybeSingle() {
       if (this.table === "payment_plans") return Promise.resolve({ data: plan, error: null });
       if (this.table === "leads") return Promise.resolve({ data: { id: "lead-a", opted_out: false }, error: null });
-      if (this.table === "reminder_attempts" && this.updateValues) return Promise.resolve({ data: { id: "attempt-a" }, error: null });
+      if (this.table === "reminder_attempts" && this.updateValues) return Promise.resolve({ data: { id: attemptId }, error: null });
       if (this.table === "reminder_attempts") return Promise.resolve({ data: attempt, error: null });
       if (this.table === "reminder_templates") return Promise.resolve({ data: template, error: null });
       if (this.table === "whatsapp_template_configs") return Promise.resolve({ data: approved, error: null });
@@ -373,15 +380,19 @@ test("explicit provider rejection remains manually retryable after the one-use s
   const runtimeModule = load("lib/limitless-installment-reminder-runtime.ts", {
     "@/lib/supabase/admin": { createAdminClient: () => ({ from: (table) => new RetryQuery(table), rpc: async (name, args) => { authorizationCalls.push({ name, args }); return { data: { authorized: true }, error: null }; } }) },
     "@/lib/whatsapp-delivery": { sendWhatsAppMessage: async () => { providerCalls += 1; const error = new Error("explicit provider rejection"); error.status = 400; throw error; } },
-    "@/lib/flux-ai-operation": operationBoundary,
+    "@/lib/runtime/operation-metering": metering,
+    "@/lib/flux-ai-operation": { withFluxAiOperation: async (input, run) => { meteringInput = input; return run(); } },
   "@/lib/fluxknight-plans": billingPlans,
   "@/lib/flux-credits": { assertFluxFeatureAccess: async () => {}, reserveFluxCredits: async () => ({ credits: 1 }) },
     "@/lib/limitless-followup-contract": { followupErrorSummary: () => "WhatsApp template was rejected or is not configured.", LIMITLESS_REALTY_ORGANIZATION_ID: LIMITLESS_ID, limitlessPhoneCandidates: phoneContract.limitlessPhoneCandidates },
   }, "export { retryLimitlessInstallmentReminder };");
 
-  const result = await runtimeModule.retryLimitlessInstallmentReminder({ organizationId: LIMITLESS_ID, planId: "plan-a", attemptId: "attempt-a" });
+  const result = await runtimeModule.retryLimitlessInstallmentReminder({ organizationId: LIMITLESS_ID, planId: "plan-a", attemptId });
   assert.equal(result.status, "failed");
   assert.equal(providerCalls, 1);
+  assert.equal(meteringInput.operationId, attemptId);
+  assert.equal(meteringInput.context.metering_operation_key, `${LIMITLESS_ID}:provider_adapter:${attemptId}:communication:send`);
+  assert.equal(meteringInput.context.metering_credit_link, "reservation");
   assert.equal(authorizationCalls.length, 1);
   assert.equal(authorizationCalls[0].name, "authorize_limitless_installment_reminder_send");
   assert.ok(updates.some((entry) => entry.values.status === "pending" && entry.values.send_authorized_at === null));
