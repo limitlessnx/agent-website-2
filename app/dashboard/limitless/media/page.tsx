@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveAdminOrganizationScope } from "@/lib/admin-organization-scope";
 import { getProperties } from "@/lib/limitless-data";
 import PropertyImageUploader from "./PropertyImageUploader";
+import PropertyVideoUploader from "./PropertyVideoUploader";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,8 @@ function PropertyMediaCard({ property, linked = false, assets = [] }: { property
         </div>
       ) : null}
 
-      <PropertyImageUploader propertyId={property.id} propertyTitle={property.title} existingLink={property.drive_photos_link} />
+      <PropertyImageUploader propertyId={property.id} propertyTitle={property.title} existingLink={property.drive_photos_link} imagesOnly />
+      <PropertyVideoUploader propertyId={property.id} />
     </article>
   );
 }

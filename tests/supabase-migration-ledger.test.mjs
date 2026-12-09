@@ -49,6 +49,8 @@ const expectedPendingVersions = [
   // Flux Studio delivery queue: reviewed and tested; not applied in production.
   "20261204033000",
   "20261205120000",
+  // Limitless Realty catalog video storage: an additive MP4-only bucket, pending rollout.
+  "20261209044358",
 ];
 
 test("pending local migrations match the explicitly reviewed release gate", () => {
