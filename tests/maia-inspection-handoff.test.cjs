@@ -4,11 +4,18 @@ const assert=require("node:assert/strict");
 const load=require("./helpers/load-typescript.cjs");
 const LIMITLESS="b15f21b4-5697-4d21-9421-8a34eae3476d";
 
-function fixture(org, handoffFailure=false, realEstate=true) {
+function fixture(org, handoffFailure=false, realEstate=true, matchingConversation=true) {
   const actions=[];
   const saved=new Map(), handoffs=new Map();
   const admin={from(table){
-    const q={select(){return q;},eq(){return q;},maybeSingle(){return Promise.resolve({data:table==="organizations"?{slug:"synthetic-realty"}:table==="properties"?{id:"83400000-0000-4000-8000-000000000001",title:"Verified synthetic estate"}:{id:"synthetic-lead"},error:null});}};
+    assert.notEqual(table,"leads","inspection must not depend on a legacy lead");
+    const filters={};
+    const q={select(){return q;},eq(k,v){filters[k]=v;return q;},maybeSingle(){
+      if(table==="crm_conversations") {
+        assert.deepEqual(filters,{organization_id:org,id:"synthetic-conversation",customer_id:"synthetic-client"});
+      }
+      return Promise.resolve({data:table==="organizations"?{slug:"synthetic-realty"}:table==="properties"?{id:"83400000-0000-4000-8000-000000000001",title:"Verified synthetic estate"}:matchingConversation?{id:"synthetic-conversation"}:null,error:null});
+    }};
     return q;
   }};
   const request=async input=>{
@@ -23,7 +30,7 @@ function fixture(org, handoffFailure=false, realEstate=true) {
     "@/lib/real-estate-access":{isRealEstateOrganization:()=>realEstate},"@/lib/real-estate-inspections":{requestRealEstateInspection:request},
     "@/lib/ai/maia-property-tools":{maiaPropertyTools:()=>[]},"@/lib/ai/maia-hotel-tools":{maiaHotelTools:()=>[]},"@/lib/hotel-communication-policy":{},
     "@/lib/ai/maia-appointment-tools":{maiaAppointmentTools:()=>[]},"@/lib/flux-ai-metering-core":{},
-    "@/lib/limitless-inspections":{requestLimitlessInspection:request},"@/lib/human-operations":{createHumanHandoffFromMaia:async input=>{
+    "@/lib/human-operations":{createHumanHandoffFromMaia:async input=>{
       actions.push(["handoff",input]);
       if(handoffFailure)throw Error("Synthetic queue unavailable");
       if(!handoffs.has(input.correlationId)) handoffs.set(input.correlationId,{handoffId:"handoff-"+handoffs.size,notificationStatus:"unassigned"});
@@ -40,7 +47,7 @@ function fixture(org, handoffFailure=false, realEstate=true) {
 for(const organization of [LIMITLESS,"synthetic-realty-tenant"]){
   test(`${organization===LIMITLESS?"Limitless":"Real estate tenant"} records the day before exactly one correlated handover`,async()=>{
     const f=fixture(organization);
-    const args={propertyName:"Synthetic estate",requestedDay:"2030-04-08",requestedAt:"2030-04-08T14:00:00+01:00"};
+    const args={leadId:"old-model-guessed-lead",propertyName:"Synthetic estate",requestedDay:"2030-04-08",requestedAt:"2030-04-08T14:00:00+01:00"};
     const first=await f.tool.execute(args,f.ctx);
     const retry=await f.tool.execute(args,f.ctx);
     assert.equal(first.status,"requested");assert.equal(first.admin_confirmation_required,true);
@@ -49,6 +56,9 @@ for(const organization of [LIMITLESS,"synthetic-realty-tenant"]){
     const [[request,input],[handoff,route]]=f.actions;
     assert.equal(request,"request");assert.equal(handoff,"handoff");
     assert.equal(input.requestedDay,"2030-04-08");
+    assert.equal(input.customerId,f.ctx.customerId);
+    assert.equal(input.legacyLeadId,undefined);
+    assert.equal(f.tool.parameters.properties.leadId,undefined);
     assert.equal(input.requestedAt ?? input.requestedStartAt,undefined);
     assert.equal(input.idempotencyKey,"one-whatsapp-message");
     assert.equal(route.organizationId,organization);
@@ -91,4 +101,15 @@ test("price questions, withdrawn interest, and other industries do not create a 
   const hotel=fixture("synthetic-hotel",false,false);
   assert.equal((await hotel.purchase.execute({}, {...hotel.ctx,customerMessage:"I want to pay."})).ok,false);
   assert.equal(hotel.actions.length,0);
+});
+
+test("inspection needs a tenant conversation, not a name, phone or a legacy lead", async () => {
+  const f=fixture(LIMITLESS);
+  const success = await f.tool.execute({propertyName:"Synthetic estate"}, {...f.ctx,externalConversationId:undefined});
+  assert.equal(success.ok,true);
+  assert.equal(f.saved.size,1);
+  const unlinked=fixture(LIMITLESS,false,true,false);
+  await assert.rejects(unlinked.tool.execute({propertyName:"Synthetic estate"},unlinked.ctx), /not linked/);
+  await assert.rejects(unlinked.tool.execute({propertyName:"Synthetic estate"},{...unlinked.ctx, customerId:undefined}), /active tenant conversation/);
+  assert.equal(unlinked.actions.length,0);
 });
