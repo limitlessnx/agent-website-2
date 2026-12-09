@@ -33,8 +33,7 @@ test("in-app inspection lifecycle is atomic, tenant-scoped, capacity-safe, audit
   const audit=migration("20261025211249_20261024141800_real_estate_atomic_audit.sql");
   await db.exec(audit.slice(audit.indexOf("create or replace function public.assert_real_estate_mutation_scope"),audit.indexOf("create or replace function public.save_real_estate_estate_with_audit")));
   await db.exec(migration("20261025210454_20261024141000_appointment_capacity_guard.sql"));
-  await db.exec(migration("20261209130500_real_estate_internal_inspection_booking.sql"));
-  await db.exec(migration("20261209132400_real_estate_inspection_confirmation_outbox.sql"));
+  await db.exec("begin;"+migration("20261209145128_real_estate_internal_inspection_booking_and_confirmation.sql")+"commit;");
   await db.exec(`
     insert into organizations values ('${org}','realty-one','active','{"industry":"real estate"}'),('${other}','realty-two','active','{"industry":"real estate"}');
     insert into properties values ('${property}','${org}','active'),('${foreign}','${other}','active');
