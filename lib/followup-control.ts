@@ -110,16 +110,16 @@ type FollowupStepState = { id: string; status: string; scheduled_at: string };
 type LeadDetails = { id: string; name: string | null; phone: string | null };
 type PropertyDetails = { id: string; title: string | null };
 
-async function load(organizationId: string, limit = 100) {
-  if (!isServerSupabaseConfigured()) return [] as LegacyFollowup[];
+async function load(organizationId: string, limit = 100, ids?: string[]) {
+  if (ids?.length === 0 || !isServerSupabaseConfigured()) return [] as LegacyFollowup[];
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
   return supabaseServerRequest<LegacyFollowup[]>(
-    `follow_ups?organization_id=eq.${encodeURIComponent(organizationId)}&select=*&order=scheduled_at.asc&limit=${safeLimit}`,
+    `follow_ups?organization_id=eq.${encodeURIComponent(organizationId)}&select=*&order=scheduled_at.asc,id.asc&limit=${safeLimit}${ids ? "&id=in.(" + ids.map(encodeURIComponent).join(",") + ")" : ""}`,
   );
 }
 
-export async function getFollowupControlSummary(organizationId = LIMITLESS_REALTY_ORGANIZATION_ID) {
-  const rows = await load(organizationId);
+export async function getFollowupControlSummary(organizationId = LIMITLESS_REALTY_ORGANIZATION_ID, ids?: string[]) {
+  const rows = await load(organizationId, 100, ids);
   const deliveryStates = await getFollowupDeliveryStates(organizationId, rows.map(row => row.id));
   const leadIds = [...new Set(rows.map((row) => row.lead_id).filter(Boolean))];
   const propertyIds = [...new Set(rows.map((row) => row.property_id).filter((id): id is string => Boolean(id)))];

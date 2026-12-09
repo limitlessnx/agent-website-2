@@ -19,6 +19,8 @@ type Props = {
   loadError?: string;
   controlEndpoint?: string;
   draftsEndpoint?: string;
+  dueOnly?: boolean;
+  dueTotal?: number;
 };
 type StatusFilter = "active" | "paused" | "failed" | "unknown" | "completed" | "cancelled" | "stopped" | "opted_out" | "closed" | "all";
 type LogStatus = "all" | "success" | "failed" | "blocked";
@@ -64,7 +66,7 @@ export default function FollowupControlCenter(props: Props) {
   const [draftBusy, setDraftBusy] = useState("");
   const [draftsLoading, setDraftsLoading] = useState(true);
   const [message, setMessage] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(props.dueOnly ? "all" : "active");
   const [logStatus, setLogStatus] = useState<LogStatus>("all");
   const [logWindow, setLogWindow] = useState<LogWindow>("7d");
   useEffect(() => {
@@ -166,11 +168,11 @@ export default function FollowupControlCenter(props: Props) {
         {!draftsLoading && !drafts.length ? <p className="admin-empty">No pending manual follow-up drafts.</p> : null}
       </div>
     </section>
-    <section className="admin-panel">
-      <div className="admin-panel-header"><div><h2>Client-property follow-ups</h2><p>Review each property-specific sequence, consent state, next action, delivery attempts and safe error summary. Pause/resume is temporary; Close deal records a terminal business outcome.</p></div>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
+    <section className="admin-panel" id="client-followups">
+      <div className="admin-panel-header"><div><h2>{props.dueOnly ? "Follow-ups due" : "Client-property follow-ups"}</h2><p>{props.dueOnly ? (props.dueTotal === undefined ? "Due follow-ups unavailable." : `${props.dueTotal} due steps, including overdue follow-ups.`) : "Review each property-specific sequence, consent state, next action, delivery attempts and safe error summary. Pause/resume is temporary; Close deal records a terminal business outcome."}</p></div>
+        {!props.dueOnly ? <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
           <option value="active">Active</option><option value="paused">Paused</option><option value="failed">Failed · eligible for retry</option><option value="unknown">Needs review · no retry</option><option value="opted_out">Customer opted out</option><option value="stopped">Admin stopped</option><option value="closed">Deal closed</option><option value="completed">Completed step</option><option value="cancelled">Cancelled</option><option value="all">All</option>
-        </select>
+        </select> : null}
       </div>
       <div className="followup-records">
         {filtered.map((item) => {
@@ -206,7 +208,7 @@ export default function FollowupControlCenter(props: Props) {
             </div>
           </details>;
         })}
-        {!filtered.length ? <p className="admin-empty">No follow-ups match this view.</p> : null}
+        {!filtered.length && !props.loadError ? <p className="admin-empty">{props.dueOnly && props.dueTotal === 0 ? "No follow-ups are due." : "No follow-ups match this view."}</p> : null}
       </div>
     </section>
     <section className="admin-panel">

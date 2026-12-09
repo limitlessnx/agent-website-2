@@ -1,3 +1,4 @@
+import { attentionPage, listOverdueInstallments } from "@/lib/real-estate-attention";
 import { requireRealEstateAccess } from "@/lib/real-estate-access";
 import { realEstateWorkspacePaths } from "@/lib/real-estate-workspace";
 import PaymentSurfaceField from "@/components/real-estate/PaymentSurfaceField";
@@ -16,31 +17,36 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 10;
 
-export default async function InstallmentsPage({ searchParams, surface="dashboard" }: { searchParams?: Promise<{ success?: string; page?: string }>; surface?:"dashboard"|"portal" }) {
+export default async function InstallmentsPage({ searchParams, surface="dashboard" }: { searchParams?: Promise<{ success?: string; page?: string; attention?: string }>; surface?:"dashboard"|"portal" }) {
   const scope = surface === "portal" ? await requireRealEstateAccess("payments.read","portal") : await resolveAdminOrganizationScope();
   const { organizationId } = scope;
   const paths=realEstateWorkspacePaths(surface);
   const params = searchParams ? await searchParams : {};
-  const [plans, properties, contacts, reminderCounts] = await Promise.all([
-    getPaymentPlans(organizationId, 250),
+  const overdueOnly = params.attention === "overdue";
+  const page = attentionPage(params.page);
+  const [plans, properties, contacts, reminderCounts, overdue] = await Promise.all([
+    overdueOnly ? Promise.resolve([]) : getPaymentPlans(organizationId, 250),
     getProperties(200, organizationId),
     getCampaignAudienceLeads(organizationId, 1000),
-    getInstallmentReminderCounts(organizationId).catch(() => null),
+    overdueOnly ? Promise.resolve(null) : getInstallmentReminderCounts(organizationId).catch(() => null),
+    overdueOnly ? listOverdueInstallments(organizationId, page, PAGE_SIZE).catch(() => null) : null,
   ]);
 
   const totalAgreed = plans.reduce((s, p) => s + Number(p.agreed_price || 0), 0);
   const totalPaid = plans.reduce((s, p) => s + Number(p.total_paid || 0), 0);
   const outstanding = plans.reduce((s, p) => s + Number(p.outstanding_balance || 0), 0);
 
-  const pageCount = Math.max(1, Math.ceil(plans.length / PAGE_SIZE));
+  const listCount = overdueOnly ? overdue?.count ?? 0 : plans.length;
+  const pageCount = Math.max(1, Math.ceil(listCount / PAGE_SIZE));
   const requestedPage = Number.parseInt(params.page || "1", 10);
-  const currentPage = Number.isFinite(requestedPage)
+  const currentPage = overdueOnly ? page : Number.isFinite(requestedPage)
     ? Math.min(pageCount, Math.max(1, requestedPage))
     : 1;
   const pageStart = (currentPage - 1) * PAGE_SIZE;
-  const visiblePlans = plans.slice(pageStart, pageStart + PAGE_SIZE);
-  const firstVisible = plans.length ? pageStart + 1 : 0;
-  const lastVisible = Math.min(pageStart + PAGE_SIZE, plans.length);
+  const visiblePlans = overdueOnly ? overdue?.rows ?? [] : plans.slice(pageStart, pageStart + PAGE_SIZE);
+  const firstVisible = visiblePlans.length ? pageStart + 1 : 0;
+  const lastVisible = visiblePlans.length ? pageStart + visiblePlans.length : 0;
+  const pageHref = (number: number) => `?${overdueOnly ? "attention=overdue&" : ""}page=${number}${overdueOnly ? "#installment-list" : ""}`;
 
   return <div className="admin-page payment-page real-estate-page">
     <div className="admin-page-header">
@@ -82,26 +88,27 @@ export default async function InstallmentsPage({ searchParams, surface="dashboar
       </form>
     </section>
 
-    <div className="admin-metric-grid">
+    {!overdueOnly ? <div className="admin-metric-grid">
       <article className="admin-metric-card"><p>Clients</p><strong>{plans.length}</strong><span>Installment plans</span></article>
       <Link href={`${paths.payments}#reminder-status`} className="admin-metric-card"><p>Active reminder plans</p><strong>{reminderCounts?.activePlans ?? "—"}</strong><span>{reminderCounts ? "Enabled installment plans with an outstanding balance" : "Reminder counts unavailable. Open Payments to retry."}</span></Link>
       <article className="admin-metric-card"><p>Agreed revenue</p><strong>{formatNaira(totalAgreed)}</strong><span>Total contract value</span></article>
       <article className="admin-metric-card"><p>Collected</p><strong>{formatNaira(totalPaid)}</strong><span>Recorded payments</span></article>
       <article className="admin-metric-card"><p>Outstanding</p><strong>{formatNaira(outstanding)}</strong><span>Still collectible</span></article>
-    </div>
+    </div> : null}
 
-    <section className="admin-panel">
+    <section className="admin-panel" id="installment-list">
       <div className="admin-panel-header">
         <div>
-          <h2>Installment clients <span className="payment-count-badge">{plans.length}</span></h2>
+          <h2>{overdueOnly ? "Overdue installments" : "Installment clients"} <span className="payment-count-badge">{overdueOnly && !overdue ? "—" : listCount}</span></h2>
+          {overdueOnly ? <Link href={`${paths.payments}/installments#installment-list`}>All installment clients</Link> : null}
           <p>Each client stays compact until you open their details. Select a client to manage cadence, status, or payments.</p>
         </div>
-        {plans.length > 0 && <span className="payment-list-range">Showing {firstVisible}–{lastVisible} of {plans.length}</span>}
+        {visiblePlans.length > 0 && <span className="payment-list-range">Showing {firstVisible}–{lastVisible} of {listCount}</span>}
       </div>
 
       <div className="payment-plan-list">
         {visiblePlans.map((plan, index) => {
-          const isNewest = currentPage === 1 && index === 0;
+          const isNewest = !overdueOnly && currentPage === 1 && index === 0;
           return <details key={plan.id} className={"payment-plan-card" + (isNewest ? " payment-plan-card-new" : "")}>
             <summary className="payment-plan-summary">
               <div className="payment-plan-summary-main">
@@ -162,14 +169,14 @@ export default async function InstallmentsPage({ searchParams, surface="dashboar
             </div>
           </details>
         })}
-        {!plans.length ? <p className="admin-empty">No installment clients found.</p> : null}
+        {overdueOnly && !overdue ? <p className="admin-empty" role="alert">Overdue installments are temporarily unavailable.</p> : !visiblePlans.length ? <p className="admin-empty">{overdueOnly ? "No overdue installments on this page." : "No installment clients found."}</p> : null}
       </div>
 
-      {plans.length > PAGE_SIZE && (
+      {(listCount > PAGE_SIZE || currentPage > 1) && (
         <nav className="payment-pagination" aria-label="Installment client pages">
-          {currentPage > 1 ? <Link href={"?page=" + (currentPage - 1)} className="payment-pagination-button">← Previous</Link> : <span className="payment-pagination-button disabled">← Previous</span>}
+          {currentPage > 1 ? <Link href={pageHref(currentPage - 1)} className="payment-pagination-button">← Previous</Link> : <span className="payment-pagination-button disabled">← Previous</span>}
           <span className="payment-pagination-current">Page {currentPage} of {pageCount}</span>
-          {currentPage < pageCount ? <Link href={"?page=" + (currentPage + 1)} className="payment-pagination-button">Next →</Link> : <span className="payment-pagination-button disabled">Next →</span>}
+          {currentPage < pageCount ? <Link href={pageHref(currentPage + 1)} className="payment-pagination-button">Next →</Link> : <span className="payment-pagination-button disabled">Next →</span>}
         </nav>
       )}
     </section>

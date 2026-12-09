@@ -5,6 +5,7 @@ import { getProperties, type PropertyRecord } from "@/lib/limitless-data";
 import { isRealtySocialBrand } from "@/lib/social-real-estate-policy";
 import { getLeadFollowupStates } from "@/lib/lead-followup-state";
 import { getInstallmentReminderCounts } from "@/lib/installment-reminder-counts";
+import { getRealEstateAttention, type AttentionCounts } from "@/lib/real-estate-attention";
 
 type MetricIcon = "leads" | "conversations" | "followups" | "qualified" | "revenue" | "reminders";
 
@@ -65,6 +66,7 @@ export type LimitlessUpcomingViewing = {
 };
 
 export type LimitlessDashboardData = {
+  attention?: AttentionCounts;
   financialAvailable?: boolean;
   appointmentsAvailable?: boolean;
   financial: {
@@ -283,7 +285,7 @@ type RealEstateHomeAccess = { financial: boolean; appointments: boolean; custome
 export async function getRealEstateOperationalSnapshot(scope: Pick<AdminOrganizationScope, "organizationId" | "name">, access: RealEstateHomeAccess = { financial: true, appointments: true }): Promise<OrganizationOperationalSnapshot> {
   if (!scope.organizationId || scope.organizationId.startsWith("unavailable:")) throw new Error("Active organization is required.");
   const admin = createAdminClient();
-  const [{ data }, { data: paymentPlans }, limitlessDashboard, followupState, reminderCounts] = await Promise.all([
+  const [{ data }, { data: paymentPlans }, limitlessDashboard, followupState, reminderCounts, attention] = await Promise.all([
     admin
       .from("leads")
       .select("id,name,phone,email,status,score,budget,location_preference,follow_up_stage,last_follow_up_at,last_contacted_at,created_at,updated_at")
@@ -298,6 +300,7 @@ export async function getRealEstateOperationalSnapshot(scope: Pick<AdminOrganiza
     getLimitlessDashboardData(admin, scope.organizationId, access),
     getLeadFollowupStates(scope.organizationId).catch(() => null),
     access.financial ? getInstallmentReminderCounts(scope.organizationId).catch(() => null) : Promise.resolve(null),
+    getRealEstateAttention(scope.organizationId, access),
   ]);
 
   const leads = data || [];
@@ -377,7 +380,7 @@ export async function getRealEstateOperationalSnapshot(scope: Pick<AdminOrganiza
     conversations: items,
     activity: items,
     attentionCount: followupIssues + (!followupState ? 1 : 0) + (!reminderCounts ? 1 : 0),
-    limitlessDashboard,
+    limitlessDashboard: { ...limitlessDashboard, attention },
   };
 }
 
