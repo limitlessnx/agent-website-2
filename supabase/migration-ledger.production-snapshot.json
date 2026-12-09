@@ -1062,6 +1062,10 @@
     {
       "version": "20261130160826",
       "name": "real_estate_reference_template"
+    },
+    {
+      "version": "20261209145128",
+      "name": "real_estate_internal_inspection_booking_and_confirmation"
     }
   ]
 }

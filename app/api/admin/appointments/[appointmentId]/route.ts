@@ -51,6 +51,7 @@ export async function PATCH(
     .maybeSingle();
   if (appointmentError) return NextResponse.json({ error: "Unable to load appointment." }, { status: 500 });
   if (!appointment) return NextResponse.json({ error: "Appointment not found in the active tenant." }, { status: 404 });
+  if (appointment.provider === "fluxknight_internal") return NextResponse.json({ error: "Manage this in-app booking from Real Estate → Inspections." }, { status: 409 });
 
   const isCancelled = status === "cancelled";
   const isReschedule = Boolean(startAt && endAt);

@@ -93,3 +93,25 @@ test('tenant home keeps the reference cards in the same positions',async({browse
  }
  await referenceContext.close();await tenantContext.close();
 });
+
+test('owner sees an in-app confirm option without a connected calendar', async ({page})=>{
+  await page.route('**/*',route=>{
+    const req=route.request();
+    return new URL(req.url()).origin==='http://127.0.0.1:4860' && ['GET','HEAD'].includes(req.method())
+      ?route.continue():route.abort();
+  });
+  await page.context().addCookies([{name:'fluxknight_client_session',value:token({userId:'qa-internal-inspection',email:'owner@example.test',organizationId:'10000000-0000-4000-8000-000000000001',organizationSlug:'qa-real-estate',membershipId:'qa-membership',role:'owner'}),url:'http://127.0.0.1:4860'}]);
+  await page.goto('/portal/real-estate/inspections');
+  await expect(page.getByText(/No active calendar is configured/)).toBeVisible();
+  const record=page.locator('details#inspection-73400000-0000-4000-8000-000000000001');
+  await record.locator('summary').click();
+  await expect(record.getByLabel('Booking method')).toHaveValue('internal');
+  await expect(record.getByLabel('Booking method').locator('option[value="calendar"]')).toHaveCount(0);
+  await expect(record.getByRole('button',{name:'Confirm inspection',exact:true})).toBeVisible();
+  await expect(record.getByText('Calendar confirmation: Not confirmed')).toBeVisible();
+  await expect(record.getByText(/WhatsApp confirmation held/)).toHaveCount(0);
+  const confirmed=page.locator('details#inspection-73400000-0000-4000-8000-000000000003');
+  await confirmed.locator('summary').click();
+  await expect(confirmed.getByText('WhatsApp confirmation held · Not sent',{exact:true})).toBeVisible();
+  await expect(confirmed.getByText(/Your inspection at Synthetic estate is confirmed.*11:00.*Lagos time/)).toBeVisible();
+});

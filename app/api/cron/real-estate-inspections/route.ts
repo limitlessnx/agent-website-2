@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { secureEqual } from "@/lib/runtime/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { runConfiguredInspectionConfirmationPilot } from "@/lib/real-estate-confirmation-pilot";
 import { processDueRealEstateInspectionJobs } from "@/lib/real-estate-inspection-worker";
 export const maxDuration=300;
 
@@ -32,6 +33,7 @@ export async function GET(request:Request){
  const results:Array<Record<string,unknown>>=[];let next=0;
  async function runner(){while(next<ids.length){const organizationId=ids[next++];try{const result=await processDueRealEstateInspectionJobs({organizationId,limit:5});results.push(compactResult(organizationId,result));}catch{results.push({organizationId,processed:0,error:"Tenant inspection reminder processing failed; inspect the tenant's operational record."});}}}
  await Promise.all(Array.from({length:Math.min(3,ids.length)},()=>runner()));
- const ok=results.every(row=>!row.error);
- return NextResponse.json({ok,tenants:results.length,results},{status:ok?200:207});
+ const confirmationPilot=await runConfiguredInspectionConfirmationPilot().catch(()=>({status:"needs_review"}));
+ const ok=results.every(row=>!row.error)&&!["needs_review","failed","unknown"].includes(confirmationPilot.status);
+ return NextResponse.json({ok,tenants:results.length,results,...(confirmationPilot.status==="disabled"?{}:{confirmationPilot})},{status:ok?200:207});
 }
