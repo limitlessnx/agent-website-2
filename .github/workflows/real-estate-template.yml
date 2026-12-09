@@ -7,6 +7,8 @@ on:
       - 'app/api/portal/real-estate/**'
       - 'components/real-estate/**'
       - 'lib/real-estate-*.ts'
+      - 'lib/ai/maia-runtime.ts'
+      - 'tests/maia-inspection-handoff.test.cjs'
       - 'supabase/migrations/*real_estate_reference_template.sql'
       - 'tests/real-estate-reference-template.test.cjs'
       - 'tests/real-estate-home-data.test.cjs'
