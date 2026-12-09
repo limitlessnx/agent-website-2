@@ -73,3 +73,33 @@ test('a dedicated Maia trace survives recovery into the existing ledger without 
  assert.equal(ledger.metadata.operation_context.metering_organization_id,base.org);
  assert.equal(Number(ledger.credit_delta),-2);
 });
+
+for (const failSettlement of [false, true]) test(`installment reminder trace preserves one debit with ${failSettlement ? 'recovery' : 'normal settlement'}`, async t => {
+ const f=await fixture(t,{failSettlement});
+ const {operationMeteringMetadata}=load('lib/runtime/operation-metering.ts');
+ const attempt='10000000-0000-4000-8000-000000000013';
+ const context=operationMeteringMetadata({organizationId:base.org,executionAnchor:attempt,
+  step:'send',lane:'provider_adapter',kind:'communication',channel:'whatsapp',unit:'message',feature:'reminders',
+  credit:{mode:'reservation',source:'installment_reminder',action:'whatsapp_follow_up_reminder'}});
+ const input={...f.input,operationId:attempt,feature:'reminders',action:'whatsapp_follow_up_reminder',
+  source:'installment_reminder',request:{paymentPlanId:'synthetic-plan',templateId:'synthetic-template',scheduledFor:'2026-12-01T09:00:00Z'},
+  context:{reminder_attempt_id:attempt,...context},failure:'delivery'};
+ if(failSettlement){
+  await assert.rejects(f.op.withFluxAiOperation(input,f.run,f.describe),e=>e.doNotRedispatch);
+  const stored=(await f.db.query('select * from flux_credit_reservations')).rows[0];
+  assert.equal((await base.reconcile(f.db,stored)).outcome,'settled');
+  assert.equal((await base.reconcile(f.db,stored)).outcome,'already_settled');
+ }else {
+  // Adding or removing trace metadata does not change the operation fingerprint.
+  await f.op.withFluxAiOperation(input,f.run,f.describe);
+ }
+ await f.op.withFluxAiOperation({...input,context:{reminder_attempt_id:attempt}},f.run,f.describe);
+ const rows=(await f.db.query('select organization_id,metadata,credit_delta from flux_credit_ledger')).rows;
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].organization_id,base.org);
+ assert.equal(Number(rows[0].credit_delta),-3);
+ const saved=failSettlement ? rows[0].metadata.operation_context : rows[0].metadata;
+ assert.equal(saved.metering_operation_key,`${base.org}:provider_adapter:${attempt}:communication:send`);
+ assert.equal(saved.metering_credit_action,'whatsapp_follow_up_reminder');
+ assert.equal(f.calls(),1);
+});
