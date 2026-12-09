@@ -109,4 +109,9 @@ test('owner sees an in-app confirm option without a connected calendar', async (
   await expect(record.getByLabel('Booking method').locator('option[value="calendar"]')).toHaveCount(0);
   await expect(record.getByRole('button',{name:'Confirm inspection',exact:true})).toBeVisible();
   await expect(record.getByText('Calendar confirmation: Not confirmed')).toBeVisible();
+  await expect(record.getByText(/WhatsApp confirmation held/)).toHaveCount(0);
+  const confirmed=page.locator('details#inspection-73400000-0000-4000-8000-000000000003');
+  await confirmed.locator('summary').click();
+  await expect(confirmed.getByText('WhatsApp confirmation held · Not sent',{exact:true})).toBeVisible();
+  await expect(confirmed.getByText(/Your inspection at Synthetic estate is confirmed.*11:00.*Lagos time/)).toBeVisible();
 });

@@ -60,9 +60,17 @@ const server = http.createServer((request, response) => {
   let result = fixture(url);
   if (mode === "internal-inspection") {
     const propertyId="73400000-0000-4000-8000-000000000002";
+    const confirmedId="73400000-0000-4000-8000-000000000003";
+    const appointmentId="73400000-0000-4000-8000-000000000004";
+    const startsAt="2099-01-02T10:00:00Z";
     if (table==="real_estate_inspections") result=[{id:"73400000-0000-4000-8000-000000000001",organization_id:orgId,
       status:"requested",property_id:propertyId,property_query_text:"Synthetic estate inspection",
-      property_verification_status:"verified",timezone:"Africa/Lagos",metadata:{requested_local_date:"2030-01-04"}}];
+      property_verification_status:"verified",timezone:"Africa/Lagos",metadata:{requested_local_date:"2030-01-04"}},
+      {id:confirmedId,organization_id:orgId,status:"booked",property_id:propertyId,property_query_text:"Synthetic confirmed inspection",
+       canonical_appointment_id:appointmentId,requested_start_at:startsAt,property_verification_status:"verified",
+       timezone:"Africa/Lagos",metadata:{confirmation_mode:"internal"}}];
+    if(table==="real_estate_inspection_confirmations") result=[{inspection_id:confirmedId,appointment_id:appointmentId,
+      property_id:propertyId,starts_at:startsAt,timezone:"Africa/Lagos"}];
     if (table==="properties") result=[{id:propertyId,title:"Synthetic estate",status:"active"}];
     if (table==="appointment_calendar_resources") result=[];
   }
