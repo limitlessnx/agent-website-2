@@ -133,7 +133,7 @@ export async function acceptMaiaWhatsAppCall(call: WhatsAppCallEvent, target: Te
     console.info("[maia-voice] pilot accepted by Meta", { pilotSessionId });
     await recordChargeableFluxAiUsage({
       organizationId: target.organizationId, action: "leo_voice_minute", source: "maia_whatsapp_calling",
-      provider: "elevenlabs", quantity: 1, metadata: { call_id: call.id, provider: "meta_whatsapp" },
+      provider: "elevenlabs", quantity: 1, metadata: { call_id: call.id, provider: "meta_whatsapp", phone_number_id: phoneNumberId, agent_id: target.agentId },
     }).catch(() => console.warn("[maia-voice] pilot usage recording failed", { pilotSessionId }));
     return { ok: true, enabled: true, accepted: true, callId: call.id } as const;
   }
@@ -154,7 +154,7 @@ export async function acceptMaiaWhatsAppCall(call: WhatsAppCallEvent, target: Te
 
   const opaqueData = JSON.stringify({ organizationId: target.organizationId, agentId: target.agentId, callId: call.id });
   const metaResult = await metaCallAction({ phoneNumberId, accessToken, graphVersion, callId: call.id, action: "accept", sdp: answer, opaqueData });
-  await recordChargeableFluxAiUsage({ organizationId: target.organizationId, action: "leo_voice_minute", source: "maia_whatsapp_calling", provider: "openai", model: String(session.model), quantity: 1, metadata: { call_id: call.id, provider: "meta_whatsapp" } });
+  await recordChargeableFluxAiUsage({ organizationId: target.organizationId, action: "leo_voice_minute", source: "maia_whatsapp_calling", provider: "openai", model: String(session.model), quantity: 1, metadata: { call_id: call.id, provider: "meta_whatsapp", phone_number_id: phoneNumberId, agent_id: target.agentId } });
   return { ok: true, enabled: true, accepted: true, callId: call.id, realtimeCallId, model: session.model, voice: (session.audio as Json).output && text(((session.audio as Json).output as Json).voice), meta: metaResult } as const;
 }
 
