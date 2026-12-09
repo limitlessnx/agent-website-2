@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
-type Props = { propertyId: string; propertyTitle: string; existingLink?: string; endpoint?: string };
+type Props = { propertyId: string; propertyTitle: string; existingLink?: string; endpoint?: string; imagesOnly?: boolean };
 
-export default function PropertyImageUploader({ propertyId, propertyTitle, existingLink, endpoint = "/api/admin/property-images" }: Props) {
+export default function PropertyImageUploader({ propertyId, propertyTitle, existingLink, endpoint = "/api/admin/property-images", imagesOnly = false }: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -54,8 +54,8 @@ export default function PropertyImageUploader({ propertyId, propertyTitle, exist
   return (
     <div className="media-uploader">
       <label className="media-file-control">
-        <span>{files.length ? `${files.length} media file${files.length === 1 ? "" : "s"} selected` : "Choose property images or videos"}</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-m4v" multiple disabled={busy} onChange={(event) => setFiles(Array.from(event.target.files || []))} />
+        <span>{files.length ? `${files.length} media file${files.length === 1 ? "" : "s"} selected` : imagesOnly ? "Choose property photos" : "Choose property images or videos"}</span>
+        <input type="file" accept={imagesOnly ? "image/jpeg,image/png,image/webp,image/gif" : "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-m4v"} multiple disabled={busy} onChange={(event) => setFiles(Array.from(event.target.files || []))} />
       </label>
       <button type="button" onClick={upload} disabled={busy || !files.length}>{busy ? "Uploading…" : existingLink ? "Add media" : "Upload media"}</button>
       {message ? <p className="media-upload-success">{message}</p> : null}
