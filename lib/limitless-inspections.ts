@@ -84,6 +84,7 @@ export async function requestLimitlessInspection(input: {
   leadId: string;
   requestedAt?: string | null;
   requestedEndAt?: string | null;
+  requestedDay?: string | null;
   propertyId?: string;
   propertyName?: string;
   propertyQueryText?: string;
@@ -96,7 +97,7 @@ export async function requestLimitlessInspection(input: {
   const row = await requestRealEstateInspection({
     organizationId: org, legacyLeadId: clean(input.leadId, 100), propertyId: clean(input.propertyId, 100) || null,
     propertyQueryText: clean(input.propertyQueryText || input.propertyName, 500) || null,
-    requestedStartAt: input.requestedAt || null, requestedEndAt: input.requestedEndAt || null,
+    requestedStartAt: input.requestedAt || null, requestedEndAt: input.requestedEndAt || null, requestedDay: input.requestedDay || null,
     timezone: input.timezone, source: input.source || "limitless_automation", notes: input.notes, idempotencyKey: input.idempotencyKey,
   });
   return toFacade(row);

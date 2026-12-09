@@ -300,3 +300,23 @@ test("concurrent calls create one canonical handoff and submit at most one notif
   const results=await Promise.all([1,2].map(()=>createLimitlessHumanHandoff({admin,input:baseInput,assignment,sendWhatsAppMessage:send})));
   assert.equal(admin.state.handoffs.length,1);assert.equal(sent,1);assert.ok(results.some(r=>r.duplicate));
 });
+
+test("inspection uses the configured team number and one staff-template attempt", async () => {
+  const admin = makeAdmin({
+    customer: { full_name: "Synthetic customer", phone: "15550100000" },
+    preferences: { whatsapp_phone: null, notify_whatsapp_handoffs: true },
+  });
+  const sends = [];
+  const input = { ...baseInput, category: "inspection", reason: "Property inspection request", summary: "Fixture estate: Monday requested, no time booked." };
+  const assignment = { membershipId:"owner-synthetic",destinationPhone:"+15550100008",notifyDashboard:true,notifyWhatsApp:true,source:"organization_owner_fallback" };
+  const sendWhatsAppMessage = async args => { sends.push(args); return {providerMessageId:"simulated-provider-receipt"}; };
+  const first = await createLimitlessHumanHandoff({admin,input,assignment,sendWhatsAppMessage});
+  await createLimitlessHumanHandoff({admin,input,assignment,sendWhatsAppMessage});
+  assert.equal(first.notificationStatus,"sent");
+  assert.equal(sends.length,1);
+  assert.equal(sends[0].recipientType,"internal_staff");
+  assert.equal(sends[0].to,"15550100008");
+  assert.equal(sends[0].deliveryMode,"template");
+  assert.equal(sends[0].templatePurpose,"human_handoff_staff");
+  assert.match(sends[0].variables.conversation_summary,/no time booked/);
+});

@@ -185,6 +185,7 @@ export async function requestRealEstateInspection(input: {
   propertyQueryText?: string | null;
   requestedStartAt?: string | null;
   requestedEndAt?: string | null;
+  requestedDay?: string | null;
   timezone?: string | null;
   source?: string | null;
   notes?: string | null;
@@ -196,6 +197,12 @@ export async function requestRealEstateInspection(input: {
   const crmLeadId = text(input.crmLeadId, 100) || null;
   const customerId = await validLeadReferences({ organizationId, legacyLeadId, crmLeadId, customerId: input.customerId });
   const timezone=validateTimeZone(text(input.timezone,80)||"Africa/Lagos");
+  const requestedDay = text(input.requestedDay, 32) || null;
+  if (requestedDay) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDay)) throw new Error("Use YYYY-MM-DD for the requested day.");
+    const date = new Date(requestedDay + "T00:00:00Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== requestedDay) throw new Error("Use a valid requested day.");
+  }
   const requestedStartAt = optionalFutureIso(input.requestedStartAt?realEstateDateTimeToIso(input.requestedStartAt,timezone):null);
   const requestedEndAt = optionalFutureIso(input.requestedEndAt?realEstateDateTimeToIso(input.requestedEndAt,timezone):null);
   if (requestedStartAt && requestedEndAt && new Date(requestedEndAt).getTime() <= new Date(requestedStartAt).getTime()) throw new Error("Inspection end must be after inspection start.");
@@ -222,7 +229,7 @@ export async function requestRealEstateInspection(input: {
     p_organization_id:organizationId,p_actor_id:`customer:${customerId}`,p_legacy_lead_id:legacyLeadId,p_crm_lead_id:crmLeadId,
     p_customer_id:customerId,p_property_id:propertyId,p_property_query_text:propertyQueryText,p_property_verification_status:propertyStatus,
     p_requested_start_at:requestedStartAt,p_requested_end_at:requestedEndAt,p_timezone:timezone,p_status:status,
-    p_source:text(input.source,120)||"real_estate",p_idempotency_key:idempotencyKey,p_notes:text(input.notes,4000)||null,p_metadata:{customer_request:true},
+    p_source:text(input.source,120)||"real_estate",p_idempotency_key:idempotencyKey,p_notes:text(input.notes,4000)||null,p_metadata:{customer_request:true,...(requestedDay?{requested_local_date:requestedDay}:{})},
   });
   if (error) {
     if (idempotencyKey && String(error.code || "") === "23505") {
