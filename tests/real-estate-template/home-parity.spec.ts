@@ -109,5 +109,5 @@ test('Maia request opens its exact inspection without a calendar', async ({ page
  await expect(page.locator('details#inspection-73400000-0000-4000-8000-000000000001')).toHaveAttribute('open','');
  await expect(page.getByText('Calendar confirmation: Not confirmed')).toBeVisible();
  await page.goto('/portal/real-estate/inspections?inspection=73400000-0000-4000-8000-000000000002');
- await expect(page.getByRole('alert')).toContainText('couldn’t be opened in this workspace');
+ await expect(page.locator('main.real-estate-page').getByRole('alert')).toContainText('couldn’t be opened in this workspace');
 });
