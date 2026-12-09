@@ -51,6 +51,9 @@ const expectedPendingVersions = [
   "20261205120000",
   // Limitless Realty catalog video storage: an additive MP4-only bucket, pending rollout.
   "20261209044358",
+  // In-app inspection booking and its held confirmation preview; not applied.
+  "20261209130500",
+  "20261209132400",
 ];
 
 test("pending local migrations match the explicitly reviewed release gate", () => {
