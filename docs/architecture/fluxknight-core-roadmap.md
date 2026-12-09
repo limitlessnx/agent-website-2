@@ -43,6 +43,20 @@ Keep Flux Credit reservations, wallet and ledger as the **only financial source 
 
 Keep quota evaluation and spending checks at the existing organization-side authorization/reservation boundaries; use provider/ledger receipts for actuals and explicit prices for projections. The later phase owns 30-day trial timing, per-feature quotas, organization spending ceilings, counters/windows, and upgrades. No new policy or default rate in A2; fixture tests use no real providers or balances.
 
+### A3: provider coverage and installment reminder correlation
+
+Production snapshot (trailing 30 days, inspected December 9, 2026; counts are credit entries, not unique customers or a complete provider usage report):
+
+| Lane | Existing evidence | Remaining gap |
+| --- | --- | --- |
+| Maia model and campaign generation | 209 `maia_runtime` and 8 `campaign_writeup` AI usage entries. | The snapshot predated new A2-tagged rows. Entries alone do not prove every call is represented, especially legacy direct provider paths. |
+| Installment WhatsApp reminders | 10 usage entries matched 10 distinct same-organization reminder attempts, all with provider references. This milestone adds the shared operation key to the existing reservation settlement/recovery metadata on future attempts. | A provider reference is acceptance evidence, not confirmed delivery. Historical rows stay unchanged. |
+| Runtime email and voice | The deployed `persist_runtime_communication_outcome` RPC records outcomes in `runtime_progress_events` and links billable outcomes to existing ledger rows. No committed outcomes were observed in the window. | Production usage and coverage are unverified; absence of receipts is not zero usage. Do not assume this covers legacy provider adapters. |
+| Maia WhatsApp Calling | 7 voice usage entries had provider call IDs. The observed adapter currently writes quantity 1 after call acceptance. | That is not verified elapsed duration. Use terminal provider evidence and a scoped execution identity before considering this usable for duration quotas or retry-safe charging. |
+| Workflows and other third-party calls | A2 tags scoped registered workflow results; the shared metadata supports other operations. | Trigger task runs, provider calls outside scoped adapters, and storage/render units are not universally attributed or metered. Inventory by operation before enforcement. |
+
+No paid service, quota, price, trial rule, provider routing, consent check, or messaging schedule changes in this milestone. Roll back the source commit to remove new tags; prior reservations and ledger entries remain valid.
+
 ## Ordered portfolio
 
 | Milestone | Reuse, deliver and verify |
