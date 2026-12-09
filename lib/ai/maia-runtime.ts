@@ -550,7 +550,7 @@ export async function runMaia(input: MaiaRuntimeInput) {
   const history = (historyRows || []).reverse().filter((row) => ["user", "assistant", "tool"].includes(row.role)).map((row) => ({ role: row.role, content: row.content || "", ...(row.tool_name ? { name: row.tool_name } : {}), ...(row.tool_call_id ? { tool_call_id: row.tool_call_id } : {}) }));
   const realEstateContext=Boolean(runtimeOrganization&&isRealEstateOrganization(runtimeOrganization));
   const hotelContext=isHotelOrganization(runtimeOrganization || {}) || isHotelOrganization({metadata:{industry:json(business.profile).industry}});
-  const tools = [...toolSet(),...(realEstateContext?maiaEstateTools():[]),...(hotelContext?maiaHotelTools():[])].filter((tool) => (realEstateContext || tool.name !== "record_property_purchase_enquiry") && safeToolPolicy(profile, tool.name));
+  const tools = [...toolSet(),...(realEstateContext?maiaEstateTools():[]),...(hotelContext?maiaHotelTools():[])].filter((tool) => safeToolPolicy(profile, tool.name) && (realEstateContext || tool.name !== "record_property_purchase_enquiry"));
 
   // Estate knowledge is a required context dependency, not an optional model
   // tool choice. Resolve a property only from the trusted property-search
