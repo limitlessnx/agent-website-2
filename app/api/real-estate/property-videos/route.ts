@@ -18,9 +18,8 @@ export async function POST(request: NextRequest) {
   let scope;
   try {
     scope = await requireRealEstateAccess("catalog.write", body.surface === "portal" ? "portal" : "dashboard");
-    if (scope.slug !== "limitless-realty") throw new Error();
   } catch {
-    return NextResponse.json({ error: "Switch to Limitless Realty with catalog editing access." }, { status: 403 });
+    return NextResponse.json({ error: "Open an active real-estate workspace with catalog editing access." }, { status: 403 });
   }
   try {
     return NextResponse.json(await propertyVideoAction({ organizationId: scope.organizationId, actorId: scope.actorId }, body));

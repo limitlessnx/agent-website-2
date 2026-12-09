@@ -105,3 +105,34 @@ test("client puts video bytes directly into storage and sends only metadata to F
   assert.equal(JSON.parse(calls[0].body).size, size);
   assert.deepEqual(JSON.parse(calls[2].body), { action: "finish", receipt: "test-receipt", propertyId, surface: "portal" });
 });
+
+test("shared template video endpoint uses the authenticated real-estate tenant and denies read-only sessions", async () => {
+  const tenant = "2cee2210-9d8c-49a1-92e3-a4351210395a";
+  const calls = [];
+  let allowed = true;
+  const { POST } = load("app/api/real-estate/property-videos/route.ts", {
+    "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
+    "@/lib/real-estate-access": {
+      requireRealEstateAccess: async (permission, surface) => {
+        assert.equal(permission, "catalog.write");
+        assert.equal(surface, "portal");
+        if (!allowed) throw new Error("Tenant preview is read-only.");
+        return { organizationId: tenant, actorId: "editor", slug: "new-real-estate-tenant" };
+      },
+    },
+    "@/lib/property-video-upload": { propertyVideoAction: async (auth) => {
+      calls.push(auth.organizationId);
+      return { mediaId: "mock" };
+    } },
+  });
+  const request = () => ({
+    nextUrl: new URL("https://fluxknight.space/api/real-estate/property-videos"),
+    headers: new Headers({ origin: "https://fluxknight.space", "content-type": "application/json" }),
+    json: async () => ({ surface: "portal", organizationId: org, action: "finish" }),
+  });
+  assert.equal((await POST(request())).status, 200);
+  assert.deepEqual(calls, [tenant]);
+  allowed = false;
+  assert.equal((await POST(request())).status, 403);
+  assert.deepEqual(calls, [tenant]);
+});
