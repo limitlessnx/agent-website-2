@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { observeResendDelivery } from "@/lib/runtime/verified-communication-usage";
 import { supabaseServerRequest } from "@/lib/supabase-server-rest";
 import { verifyGencouvResendSignature } from "@/lib/gencouv-resend-signature";
 import { resendApi } from "@/lib/fluxknight-mail";
@@ -118,6 +120,9 @@ export async function POST(request: Request) {
       if (!GENCOUV_SENDERS.has(firstEmail(data.from))) return NextResponse.json({ success: true, ignored: true });
       if (!["email.sent", "email.delivered", "email.opened", "email.clicked", "email.bounced", "email.failed", "email.complained", "email.suppressed", "email.unsubscribed", "email.delivery_delayed", "email.scheduled"].includes(type)) return NextResponse.json({ success: true, ignored: true });
       const result = await supabaseServerRequest("rpc/gencouv_apply_delivery_event", { method: "POST", body: JSON.stringify({ p_event_id: providerEventId, p_type: type, p_data: data, p_occurred_at: occurredAt }) });
+      if (type === "email.delivered" && providerEmailId) {
+        await observeResendDelivery(createAdminClient(), GENCOUV_ORG_ID, providerEventId, providerEmailId);
+      }
       const sheetSync={ attempted: false, ok: false, disabled: true };
       return NextResponse.json({ success: true, result, sheet_sync:sheetSync });
     }
