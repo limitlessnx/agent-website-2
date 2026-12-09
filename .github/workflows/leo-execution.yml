@@ -6,6 +6,12 @@ on:
       - 'lib/leo-*.ts'
       - 'lib/leo-execution/**'
       - 'lib/runtime/operation-metering.ts'
+      - 'lib/runtime/verified-communication-usage.ts'
+      - 'app/api/gencouv/resend-webhook/route.ts'
+      - 'app/api/whatsapp/webhook/route.ts'
+      - 'lib/maia-whatsapp-calling.ts'
+      - 'tests/verified-communication-usage.test.cjs'
+      - 'tests/legacy-whatsapp-receipts.test.cjs'
       - 'lib/ai/maia-runtime.ts'
       - 'src/trigger/maia-runtime.ts'
       - 'src/trigger/tenant-channel-runtime.ts'
@@ -41,6 +47,8 @@ jobs:
         run: |
           node --test tests/leo-runtime-metering-trace.test.cjs tests/installment-payment-lifecycle.test.mjs
           node --test --test-name-pattern='dedicated Maia trace|installment reminder trace' tests/flux-ai-operation.test.cjs
+      - name: Verify communication usage observations
+        run: node --test --test-concurrency=1 tests/verified-communication-usage.test.cjs tests/gencouv-marketing-runtime.test.cjs tests/maia-whatsapp-calling.test.mjs tests/legacy-whatsapp-receipts.test.cjs tests/maia-elevenlabs-pilot-routing.test.mjs
       - name: Support regressions
         run: npm run test:support
       - name: Maia regressions
