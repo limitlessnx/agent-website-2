@@ -52,23 +52,32 @@ test('real PostgreSQL RLS permits only the current tenant and denies viewer know
 });
 test('real PostgreSQL inspection RPC requires canonical provider event and creates revision-idempotent reminders',async()=>{
  const db=await database();try{
-  const C='40000000-0000-4000-8000-000000000001',I='50000000-0000-4000-8000-000000000001',AP='60000000-0000-4000-8000-000000000001';
+  const C='40000000-0000-4000-8000-000000000001',AP='60000000-0000-4000-8000-000000000001';
   await db.query('insert into crm_customers(id,organization_id,status) values($1,$2,$3)',[C,A,'active']);
   await db.query('insert into properties(id,organization_id,title,status) values($1,$2,$3,$4)',[P,A,'Verified','active']);
-  await db.query('insert into real_estate_inspections(id,organization_id,customer_id,property_id,property_verification_status,requested_start_at,requested_end_at,status) values($1,$2,$3,$4,$5,$6,$7,$8)',[I,A,C,P,'verified','2030-10-24T09:30:00Z','2030-10-24T10:30:00Z','booking_pending']);
+  const create = "select * from create_real_estate_inspection_request_with_audit($1,'customer:synthetic',null,null,$2,$3,null,'verified',$4,$5,'Africa/Lagos','requested','maia_whatsapp','synthetic-maia-request',null,'{}')";
+  const createArgs = [A,C,P,'2030-10-24T09:30:00Z','2030-10-24T10:30:00Z'];
+  const request = (await db.query(create,createArgs)).rows[0];
+  assert.equal(request.status,'requested');
+  assert.equal(request.appointment_external_event_id,null);
+  assert.equal((await db.query(create,createArgs)).rows[0].id,request.id);
+  assert.equal((await db.query('select id from real_estate_inspections where organization_id=$1 and id=$2',[B,request.id])).rows.length,0);
+  const visitId = request.id;
+  await db.query("select * from transition_real_estate_inspection($1,$2,'booking_pending',$3,$4,$5,null,null,null,'admin',null,null)",[A,visitId,P,createArgs[3],createArgs[4]]);
+
   const transition=`select * from transition_real_estate_inspection($1,$2,'booked',$3,$4,$5,null,$6,'caller-supplied-event','admin',null,null)`;
-  await assert.rejects(db.query(transition,[A,I,P,'2030-10-24T11:00:00Z','2030-10-24T12:00:00Z',null]),/Canonical appointment, verified property and customer/);
+  await assert.rejects(db.query(transition,[A,visitId,P,'2030-10-24T11:00:00Z','2030-10-24T12:00:00Z',null]),/Canonical appointment, verified property and customer/);
   await db.query('insert into appointments(id,organization_id,status,external_event_id,customer_id,start_at,end_at) values($1,$2,$3,$4,$5,$6,$7)',[AP,A,'confirmed','provider-event-verified',C,'2030-10-24T09:30:00Z','2030-10-24T10:30:00Z']);
-  await db.query(transition.replace('null,$6','null,$6'),[A,I,P,'2030-10-24T11:00:00Z','2030-10-24T12:00:00Z',AP]);
-  const stored=(await db.query('select status,requested_start_at,appointment_external_event_id from real_estate_inspections where id=$1',[I])).rows[0];
+  await db.query(transition.replace('null,$6','null,$6'),[A,visitId,P,'2030-10-24T11:00:00Z','2030-10-24T12:00:00Z',AP]);
+  const stored=(await db.query('select status,requested_start_at,appointment_external_event_id from real_estate_inspections where id=$1',[visitId])).rows[0];
   assert.equal(stored.status,'booked');assert.equal(stored.requested_start_at.toISOString(),'2030-10-24T09:30:00.000Z');assert.equal(stored.appointment_external_event_id,'provider-event-verified');
-  const reminders=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,I,'2030-10-24T09:30:00Z',C,AP]);assert.equal(reminders.rows.length,2);const ids=reminders.rows.map(row=>row.id).sort();
+  const reminders=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,visitId,'2030-10-24T09:30:00Z',C,AP]);assert.equal(reminders.rows.length,2);const ids=reminders.rows.map(row=>row.id).sort();
   await db.query("update real_estate_inspection_jobs set status='completed' where id=$1",[ids[0]]);
-  const replay=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,I,'2030-10-24T09:30:00Z',C,AP]);assert.deepEqual(replay.rows.map(row=>row.id).sort(),ids);
+  const replay=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,visitId,'2030-10-24T09:30:00Z',C,AP]);assert.deepEqual(replay.rows.map(row=>row.id).sort(),ids);
   const completed=(await db.query('select status from real_estate_inspection_jobs where id=$1',[ids[0]])).rows[0];assert.equal(completed.status,'completed');
   await db.query("update appointments set start_at='2030-10-25T09:30:00Z',end_at='2030-10-25T10:30:00Z',external_event_id='provider-event-rescheduled',status='rescheduled' where id=$1",[AP]);
-  const rescheduled=await db.query("select * from transition_real_estate_inspection($1,$2,'rescheduled',$3,null,null,null,$4,null,null,null,null)",[A,I,P,AP]);assert.equal(rescheduled.rows[0].status,'rescheduled');
-  const revisionTwo=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,I,'2030-10-25T09:30:00Z',C,AP]);assert.equal(revisionTwo.rows.length,2);assert.equal(revisionTwo.rows.some(row=>ids.includes(row.id)),false);
+  const rescheduled=await db.query("select * from transition_real_estate_inspection($1,$2,'rescheduled',$3,null,null,null,$4,null,null,null,null)",[A,visitId,P,AP]);assert.equal(rescheduled.rows[0].status,'rescheduled');
+  const revisionTwo=await db.query('select * from replace_real_estate_inspection_reminders($1,$2,$3,$4,$5)',[A,visitId,'2030-10-25T09:30:00Z',C,AP]);assert.equal(revisionTwo.rows.length,2);assert.equal(revisionTwo.rows.some(row=>ids.includes(row.id)),false);
  }finally{await db.close();}
 });
 
