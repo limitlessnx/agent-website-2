@@ -16,6 +16,8 @@ type SendInput = {
   requestedTemplateName?: string;
   requestedTemplateLanguage?: string;
   expectedMetaVariableKeys?: readonly string[];
+  expectedMetaPhoneNumberId?: string;
+  signal?: AbortSignal;
   variables?: Record<string, string | number | null | undefined>;
   propertyImageUrls?: string[];
   propertyVideoUrls?: string[];
@@ -159,6 +161,9 @@ async function sendMetaMedia(args: { organizationId: string; to: string; type: "
 
 export async function sendWhatsAppMessage(input: SendInput) {
   const credentials = await resolveWhatsAppCredentials(input.organizationId);
+  if (input.expectedMetaPhoneNumberId && (credentials.providerFamily !== "meta" || credentials.phoneNumberId !== input.expectedMetaPhoneNumberId)) {
+    throw new Error("The WhatsApp sender changed after the reply window was verified.");
+  }
   const to = normalizePhone(input.to);
   if (!to) throw new Error("A valid WhatsApp recipient is required.");
   const recipientType = input.recipientType || "customer";
@@ -282,7 +287,7 @@ export async function sendWhatsAppMessage(input: SendInput) {
   }
 
   const response = await fetch(`https://graph.facebook.com/${credentials.graphVersion}/${encodeURIComponent(credentials.phoneNumberId)}/messages`, {
-    method: "POST", headers: { Authorization: `Bearer ${credentials.accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(requestPayload), cache: "no-store",
+    method: "POST", headers: { Authorization: `Bearer ${credentials.accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(requestPayload), signal: input.signal, cache: "no-store",
   });
   const result = await response.json().catch(() => ({})) as MetaResponse;
   const providerMessageId = result.messages?.[0]?.id || null;

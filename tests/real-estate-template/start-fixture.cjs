@@ -70,7 +70,7 @@ const server = http.createServer((request, response) => {
        canonical_appointment_id:appointmentId,requested_start_at:startsAt,property_verification_status:"verified",
        timezone:"Africa/Lagos",metadata:{confirmation_mode:"internal"}}];
     if(table==="real_estate_inspection_confirmations") result=[{inspection_id:confirmedId,appointment_id:appointmentId,
-      property_id:propertyId,starts_at:startsAt,timezone:"Africa/Lagos"}];
+      property_id:propertyId,starts_at:startsAt,timezone:"Africa/Lagos",status:"held",provider_message_id:null}];
     if (table==="properties") result=[{id:propertyId,title:"Synthetic estate",status:"active"}];
     if (table==="appointment_calendar_resources") result=[];
   }

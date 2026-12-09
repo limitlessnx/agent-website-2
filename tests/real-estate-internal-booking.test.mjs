@@ -16,7 +16,7 @@ test("in-app inspection lifecycle is atomic, tenant-scoped, capacity-safe, audit
     create role anon; create role authenticated; create role service_role;
     create table organizations(id uuid primary key,slug text,status text,metadata jsonb);
     create table properties(id uuid primary key,organization_id uuid,status text);
-    create table crm_customers(id uuid primary key,organization_id uuid,status text);
+    create table crm_customers(id uuid primary key,organization_id uuid,status text,phone text,metadata jsonb);
     create table system_catalog(id uuid primary key,slug text);
     create table organization_systems(id uuid primary key,organization_id uuid,system_id uuid,status text);
     create table appointment_availability_settings(organization_id uuid primary key,availability_configuration jsonb);
@@ -38,7 +38,7 @@ test("in-app inspection lifecycle is atomic, tenant-scoped, capacity-safe, audit
   await db.exec(`
     insert into organizations values ('${org}','realty-one','active','{"industry":"real estate"}'),('${other}','realty-two','active','{"industry":"real estate"}');
     insert into properties values ('${property}','${org}','active'),('${foreign}','${other}','active');
-    insert into crm_customers values ('${customer}','${org}','active');
+    insert into crm_customers values ('${customer}','${org}','active','2348001234567','{}');
     insert into system_catalog values ('${catalog}','real-estate');
     insert into organization_systems values ('${system}','${org}','${catalog}','active');
     insert into appointment_availability_settings values ('${org}','{"maxConcurrentAppointments":2}');
@@ -102,6 +102,24 @@ test("in-app inspection lifecycle is atomic, tenant-scoped, capacity-safe, audit
   assert.ok(logs.every(x=>x.metadata.client_notification==="not_sent"));
   const untouched=(await db.query("select status from real_estate_inspections where id=$1",[pending])).rows[0];
   assert.equal(untouched.status,"requested");
+  const claim=async({workspace=org,inspection=r3,time=start,timezone="Africa/Lagos",phone="2348001234567"}={})=>
+    (await db.query("select claim_real_estate_inspection_confirmation($1,$2,$3,$4,$5,$6) as claim",
+      [workspace,inspection,customer,time,timezone,phone])).rows[0].claim;
+  assert.equal(await claim({workspace:other}),false);
+  assert.equal(await claim({inspection:r2}),false);
+  assert.equal(await claim({timezone:"UTC"}),false);
+  assert.equal(await claim({phone:"2348001234568"}),false);
+  assert.equal(await claim({time:"2099-01-02T11:00:00Z"}),false);
+  await db.query("update crm_customers set metadata='{\"opted_out\":true}' where id=$1",[customer]);
+  assert.equal(await claim(),false);
+  await db.query("update crm_customers set metadata='{}' where id=$1",[customer]);
+  assert.equal(await claim(),true);
+  assert.equal(await claim(),false);
+  assert.equal((await outbox(r3))[0].status,"submitting");
+  await assert.rejects(act(r3,"cancel"),/confirmation is being submitted/);
+  await db.query("update real_estate_inspection_confirmations set updated_at=now()-interval '1 minute' where inspection_id=$1",[r3]);
+  assert.equal((await act(r3,"cancel")).status,"cancelled");
+  assert.equal(await claim(),false);
 });
 
 
