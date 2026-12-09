@@ -1,3 +1,4 @@
+import { getSiteVisits, type SiteVisit } from "@/lib/real-estate-site-visits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminOrganizationScope } from "@/lib/admin-organization-scope";
 import { getWorkflowRegistrySummary } from "@/lib/workflow-registry";
@@ -57,14 +58,6 @@ export type LimitlessUpcomingPayment = {
   dueDate: string | null;
   status: string;
 };
-export type LimitlessUpcomingViewing = {
-  id: string;
-  title: string;
-  startAt: string | null;
-  status: string;
-  customerName: string | null;
-};
-
 export type LimitlessDashboardData = {
   attention?: AttentionCounts;
   financialAvailable?: boolean;
@@ -89,7 +82,7 @@ export type LimitlessDashboardData = {
     items: LimitlessDashboardProperty[];
   };
   upcomingPayments: LimitlessUpcomingPayment[];
-  upcomingViewings: LimitlessUpcomingViewing[];
+  upcomingViewings: SiteVisit[];
 };
 
 export type OrganizationOperationalSnapshot = {
@@ -153,12 +146,8 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
       .not("property_id", "is", null)
       .order("created_at", { ascending: false })
       .limit(1000),
-    access.appointments ? admin
-      .from("appointments")
-      .select("id,title,start_at,status,customer_name")
-      .eq("organization_id", organizationId)
-      .order("start_at", { ascending: true })
-      .limit(50) : Promise.resolve({ data: [], error: null }),
+    access.appointments ? getSiteVisits(admin, organizationId).then(data => ({ data, error: false })).catch(() => ({ data: [], error: true }))
+      : Promise.resolve({ data: [], error: false }),
   ]);
 
   const paymentPlans = planResult.data || [];
@@ -236,16 +225,7 @@ async function getLimitlessDashboardData(admin: ReturnType<typeof createAdminCli
       dueDate: plan.next_due_date || null,
       status: text(plan.status, "active"),
     }));
-  const upcomingViewings = (viewingResult.data || [])
-    .filter((viewing) => !["cancelled", "completed"].includes(lower(viewing.status)))
-    .slice(0, 5)
-    .map((viewing) => ({
-      id: String(viewing.id),
-      title: text(viewing.title, "Property viewing"),
-      startAt: viewing.start_at || null,
-      status: text(viewing.status, "pending"),
-      customerName: viewing.customer_name || null,
-    }));
+  const upcomingViewings = viewingResult.data;
 
   return {
     financialAvailable: access.financial && !planResult.error && !paymentResult.error,

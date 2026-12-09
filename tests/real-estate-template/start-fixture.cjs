@@ -58,6 +58,30 @@ const server = http.createServer((request, response) => {
     );
   }
   let result = fixture(url);
+  if (mode === "site-visits") {
+    const visit = {
+      id:"73400000-0000-4000-8000-000000000001", organization_id:orgId,
+      status:"requested_verification", source:"synthetic_maia", timezone:"Africa/Lagos",
+      requested_start_at:null, metadata:{requested_local_date:"2030-01-04"}, property_query_text:"Fixture estate viewing", property_verification_status:"unresolved",
+      property_id:null, customer_id:null, canonical_appointment_id:null, appointment_external_event_id:null,
+    };
+    const booked={...visit,id:"73400000-0000-4000-8000-000000000004", status:"booked",
+      property_query_text:"Fixture in-app booking",customer_id:"73400000-0000-4000-8000-000000000005",
+      requested_start_at:"2099-01-02T10:00:00Z",requested_end_at:"2099-01-02T11:00:00Z",
+      canonical_appointment_id:"73400000-0000-4000-8000-000000000006",metadata:{confirmation_mode:"internal"}};
+    if (table === "real_estate_inspections") {
+      const idFilter = url.searchParams.get("id");
+      const statuses = url.searchParams.get("status");
+      result = url.searchParams.get("organization_id") === "eq."+orgId
+        ?[visit,booked].filter(row=>(!idFilter||idFilter==="eq."+row.id)&&(!statuses||statuses.includes(row.status))):[];
+    }
+    if (table === "appointments") result=[{id:booked.canonical_appointment_id,customer_id:booked.customer_id,
+      status:"confirmed",provider:"fluxknight_internal",correlation_id:booked.id,metadata:booked.metadata,
+      start_at:booked.requested_start_at,end_at:booked.requested_end_at,external_event_id:null,
+      external_calendar_id:null,calendar_resource_id:null,assigned_membership_id:null}];
+    if (table === "appointment_calendar_resources") result=[];
+  }
+
   if (mode === "internal-inspection") {
     const propertyId="73400000-0000-4000-8000-000000000002";
     const confirmedId="73400000-0000-4000-8000-000000000003";
