@@ -29,7 +29,11 @@ test('tenant home keeps the reference cards in the same positions',async({browse
   await expect(attention.getByRole('link',{name:/Follow-ups due/})).toHaveAttribute('href',/attention=due/);
   await expect(attention.getByRole('link',{name:/Inspections to confirm/})).toHaveAttribute('href',/attention=confirm/);
   await expect(attention.getByRole('link',{name:/Overdue installments/})).toHaveAttribute('href',/attention=overdue/);
-  await page.evaluate(()=>document.fonts.ready);
+  await page.evaluate(async()=>{
+   await document.fonts.ready;
+   scrollTo(0,0);
+   await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+  });
  }
  const geometry=async(page:typeof tenant)=>page.locator('section[aria-label$="dashboard overview"]').evaluate(root=>{
   const selectors=['[class*="financeHero"]','[aria-label="Business KPIs"]','[aria-label="Needs Attention"]','nav[aria-label$="quick actions"]'];
@@ -80,9 +84,12 @@ test('tenant home keeps the reference cards in the same positions',async({browse
   ['Inspections to confirm','Inspections to confirm'],
   ['Overdue installments','Overdue installments'],
  ]){
-  await attention.getByRole('link',{name:new RegExp(label)}).click();
-  await expect(tenant.getByRole('heading',{name:new RegExp("^"+heading)})).toBeVisible();
-  await tenant.goto('http://127.0.0.1:4860/portal',{waitUntil:'domcontentloaded'});
+  const link=attention.getByRole('link',{name:new RegExp(label)});
+  const href=await link.getAttribute('href');
+  await link.click();
+  await expect(tenant).toHaveURL(new URL(href!, 'http://127.0.0.1:4860').href,{timeout:15000});
+  await expect(tenant.getByRole('heading',{name:new RegExp("^"+heading)})).toBeVisible({timeout:15000});
+  await tenant.goto('http://127.0.0.1:4860/portal',{waitUntil:'networkidle'});
  }
  await referenceContext.close();await tenantContext.close();
 });
