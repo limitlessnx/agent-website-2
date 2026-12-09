@@ -165,3 +165,12 @@
 .financeChart { animation: chartReveal var(--fk-motion-chart,600ms) var(--fk-ease,cubic-bezier(.2,.8,.2,1)) both; }
 @keyframes chartReveal { from {opacity:0;transform:translateY(3px)} to {opacity:1;transform:none} }
 @media(prefers-reduced-motion:reduce) { .financeChart { animation:none;transform:none; } }
+
+.attentionRows{display:grid;margin-top:8px}
+.attentionRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:9px;min-height:48px;padding:6px 3px;border-top:1px solid var(--fk-border);color:var(--fk-text);text-decoration:none;font-size:13px}
+.attentionRow:first-child{border-top:0}
+.attentionRow:focus-visible{outline:2px solid var(--fk-brand);outline-offset:1px;border-radius:8px}
+.attentionRow:hover strong{text-decoration:underline}
+.actionCount,.quietCount{font-variant-numeric:tabular-nums;border-radius:999px;padding:4px 8px;font-size:11px}
+.actionCount{background:var(--fk-brand-soft);color:var(--fk-brand-hover)}
+.quietCount{color:var(--fk-text-muted)}

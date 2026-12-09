@@ -26,6 +26,7 @@ function harness() {
     '@/lib/workflow-registry':{},
     '@/lib/limitless-data':{getProperties:async(limit,id)=>{assert.equal(limit,150);assert.ok(id);propertyScopes.push(id);return [{id:`${id}-property`,title:id,status:'active'}];}},
     '@/lib/social-real-estate-policy':{isRealtySocialBrand:()=>false},
+    '@/lib/real-estate-attention':{getRealEstateAttention:async()=>({followups:0})},
     '@/lib/lead-followup-state':{getLeadFollowupStates:async()=>({})},
     '@/lib/installment-reminder-counts':{getInstallmentReminderCounts:async id=>{reminderScopes.push(id);return {activePlans:0};}},
   });

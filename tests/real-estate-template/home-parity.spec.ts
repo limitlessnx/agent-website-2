@@ -22,12 +22,23 @@ test('tenant home keeps the reference cards in the same positions',async({browse
  for(const page of [reference,tenant]){
   await expect(page.getByRole('heading',{name:'Property Catalog',exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Collection Performance',exact:true})).toBeVisible();
-  await page.evaluate(()=>document.fonts.ready);
+  const attention=page.getByRole('region',{name:'Needs Attention'});
+  await expect(attention.getByRole('link',{name:/Follow-ups due/})).toBeVisible();
+  await expect(attention.getByRole('link',{name:/Inspections to confirm/})).toBeVisible();
+  await expect(attention.getByRole('link',{name:/Overdue installments/})).toBeVisible();
+  await expect(attention.getByRole('link',{name:/Follow-ups due/})).toHaveAttribute('href',/attention=due/);
+  await expect(attention.getByRole('link',{name:/Inspections to confirm/})).toHaveAttribute('href',/attention=confirm/);
+  await expect(attention.getByRole('link',{name:/Overdue installments/})).toHaveAttribute('href',/attention=overdue/);
+  await page.evaluate(async()=>{
+   await document.fonts.ready;
+   scrollTo(0,0);
+   await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+  });
  }
  const geometry=async(page:typeof tenant)=>page.locator('section[aria-label$="dashboard overview"]').evaluate(root=>{
-  const selectors=['[class*="financeHero"]','[aria-label="Business KPIs"]','nav[aria-label$="quick actions"]'];
+  const selectors=['[class*="financeHero"]','[aria-label="Business KPIs"]','[aria-label="Needs Attention"]','nav[aria-label$="quick actions"]'];
   const nodes=selectors.map(selector=>root.querySelector(selector)!);
-  for(const text of ['Property Catalog','Opportunity movement','Next appointments','Collection Performance','Upcoming Payments','Needs your attention','Recent Activity'])nodes.push([...root.querySelectorAll('h2')].find(h=>h.textContent===text)!.closest('section')!);
+  for(const text of ['Property Catalog','Opportunity movement','Next appointments','Collection Performance','Upcoming Payments','Workspace notices','Recent Activity'])nodes.push([...root.querySelectorAll('h2')].find(h=>h.textContent===text)!.closest('section')!);
   return nodes.map(node=>{const r=node.getBoundingClientRect(),style=getComputedStyle(node);return {x:r.x,y:r.y,width:r.width,height:r.height,radius:style.borderRadius,background:style.backgroundColor};});
  });
  const actual=await geometry(tenant),expected=await geometry(reference);
@@ -67,5 +78,18 @@ test('tenant home keeps the reference cards in the same positions',async({browse
  await reference.screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-reference.png`,fullPage:true});
  await tenant.evaluate(()=>scrollTo(0,0));
  await tenant.screenshot({path:`test-results/real-estate-template/parity/${info.project.name}-tenant.png`,fullPage:true});
+ const attention=tenant.getByRole('region',{name:'Needs Attention'});
+ for(const [label,heading] of [
+  ['Follow-ups due','Follow-ups due'],
+  ['Inspections to confirm','Inspections to confirm'],
+  ['Overdue installments','Overdue installments'],
+ ]){
+  const link=attention.getByRole('link',{name:new RegExp(label)});
+  const href=await link.getAttribute('href');
+  await link.click();
+  await expect(tenant).toHaveURL(new URL(href!, 'http://127.0.0.1:4860').href,{timeout:15000});
+  await expect(tenant.getByRole('heading',{name:new RegExp("^"+heading)})).toBeVisible({timeout:15000});
+  await tenant.goto('http://127.0.0.1:4860/portal',{waitUntil:'networkidle'});
+ }
  await referenceContext.close();await tenantContext.close();
 });

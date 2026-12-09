@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleDollarSign,
+  Clock3,
   Image as ImageIcon,
   FileText,
   Megaphone,
@@ -167,6 +168,29 @@ export default function DashboardHomeExperience({
             })}
           </section>
 
+          {limitless.attention ? (
+            <section className={styles.sectionCard} aria-label="Needs Attention">
+              <header className={styles.sectionHeader}><div><h2>Needs Attention</h2><p>Open a list to see what needs action.</p></div></header>
+              <div className={styles.attentionRows}>
+                {[
+                  { label: "Follow-ups due", count: limitless.attention.followups, href: paths.followups + "?attention=due#client-followups", Icon: Clock3 },
+                  { label: "Inspections to confirm", count: limitless.attention.inspections, href: paths.inspections + "?attention=confirm", Icon: CalendarDays },
+                  { label: "Overdue installments", count: limitless.attention.installments, href: paths.payments + "/installments?attention=overdue#installment-list", Icon: CircleDollarSign },
+                ].filter(row => row.count !== undefined).map(({ label, count, href, Icon }) => (
+                  <Link key={label} href={href} prefetch={false} className={styles.attentionRow}>
+                    <span className={styles.paymentAvatar}><Icon size={16} aria-hidden="true" /></span>
+                    <strong>{label}</strong>
+                    <b className={count ? styles.actionCount : styles.quietCount}>{count ?? "Unavailable"}</b>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+              {[limitless.attention.followups, limitless.attention.inspections, limitless.attention.installments].every(count => count === undefined || count === 0) ? (
+                <div className={styles.clearState}><CheckCircle2 size={18} aria-hidden="true" /><strong>You’re all caught up.</strong></div>
+              ) : null}
+            </section>
+          ) : null}
+
           <nav className={styles.businessActions} aria-label={`${workspaceName || name} quick actions`}>
             <Link href={`${paths.social}`}><Megaphone size={16} /><span><strong>Flux Social</strong><small>Research & create posts</small></span></Link>
             <Link href={`${paths.propertyEditor}`}><Plus size={16} /><span><strong>Add Property</strong><small>Manage catalog</small></span></Link>
@@ -224,7 +248,7 @@ export default function DashboardHomeExperience({
           </div>
 
           <section className={styles.sectionCard}>
-            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>OPERATIONS</span><h2>Needs your attention</h2></div><b className={styles.countBadge}>{notices.length}</b></header>
+            <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>OPERATIONS</span><h2>Workspace notices</h2></div><b className={styles.countBadge}>{notices.length}</b></header>
             <div className={styles.noticeList}>
               {notices.slice(0, 4).map((notice, index) => <Link href={notice.href} key={notice.title + "-" + index} className={styles.notice}><span className={[styles.noticeIcon, noticeTone(notice.type)].join(" ")}><AlertTriangle size={15} /></span><div><strong>{notice.title}</strong><small>{notice.detail}</small></div><ChevronRight size={15} /></Link>)}
               {!notices.length ? <div className={styles.clearState}><CheckCircle2 size={18} /><div><strong>No urgent items</strong><span>Current operating signals do not require immediate review.</span></div></div> : null}
