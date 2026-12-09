@@ -98,3 +98,10 @@ test('calendar adapter only diverts explicitly flagged real-estate inspection ev
   assert.match(adapter, /reconcileRealEstateInspectionFromAppointment/);
   assert.match(adapter, /appointment\.metadata/);
 });
+
+test('inspection calendar picker uses the same tenant-scoped calendar resources as booking', () => {
+  const view = fs.readFileSync('components/real-estate/InspectionsPage.tsx', 'utf8');
+  assert.match(view, /from\("appointment_calendar_resources"\)\.select\("id,display_name,status"\)\.eq\("organization_id",scope\.organizationId\)\.eq\("status","active"\)/);
+  assert.doesNotMatch(view, /from\("organization_calendar_resources"\)/);
+  assert.match(view, /resources\.error \? .*Calendar routing could not be loaded.*No active calendar is configured/);
+});
