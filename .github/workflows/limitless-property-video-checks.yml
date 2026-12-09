@@ -1,0 +1,28 @@
+name: Limitless Realty property video checks
+on:
+  pull_request:
+    paths:
+      - 'lib/property-video-*.ts'
+      - 'app/api/real-estate/property-videos/**'
+      - 'app/dashboard/limitless/**'
+      - 'app/portal/real-estate/**'
+      - 'components/real-estate/PropertiesPage.tsx'
+      - 'tests/limitless-property-video-upload.test.cjs'
+      - 'supabase/migrations/*limitless_property_videos.sql'
+      - '.github/workflows/limitless-property-video-checks.yml'
+permissions:
+  contents: read
+jobs:
+  property-videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/run-limitless-safe-suite.mjs
+      - run: node --test tests/limitless-property-video-upload.test.cjs tests/maia-property-media-canonical.test.cjs tests/real-estate-estate-catalog.test.cjs tests/supabase-migration-ledger.test.mjs
+      - run: npx tsc --noEmit
