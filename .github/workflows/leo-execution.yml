@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - name: Behavioral execution, approval and database tests
         run: npm run test:leo-execution
+      - name: Workflow execution metrics and reporting isolation
+        run: node --test tests/leo-workflow-execution-metrics.test.cjs tests/leo-campaign-report-tenant-scope.test.cjs
       - name: Support regressions
         run: npm run test:support
       - name: Maia regressions

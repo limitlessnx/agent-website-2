@@ -1,6 +1,5 @@
 import type { LeoIdentity } from "@/lib/leo-core";
 import { buildLeoUnifiedBusinessState } from "@/lib/leo-business-state";
-import { resolveLeoWorkspaceTarget } from "@/lib/leo-workspace-portfolio";
 
 export type LeoKpiStatus = "healthy" | "attention" | "critical" | "insufficient_data";
 export type LeoBusinessKpi = {
@@ -26,15 +25,18 @@ function statusFor(value: number | null, direction: "min" | "max", target: numbe
 
 export async function buildLeoWorkspaceKpis(input: { identity: LeoIdentity; workspace?: string; organizationId?: string }) {
   if (input.identity.scope !== "super_admin") throw new Error("Business KPIs are restricted to Super Leo.");
-  const target = input.workspace || input.organizationId ? await resolveLeoWorkspaceTarget(input.identity, input.organizationId || input.workspace || "").catch(() => null) : null;
   const state = await buildLeoUnifiedBusinessState({ identity: input.identity, workspace: input.workspace, organizationId: input.organizationId });
-  const org = target?.organizationId;
-  const workspace = target?.name || input.workspace;
+  const org = state.scope.organizationId;
+  const workspace = state.scope.workspace;
   const kpis: LeoBusinessKpi[] = [];
-  const workflows = state.summary.workflows;
-  const completedRuns = workflows.total ? Math.max(0, workflows.total) : 0;
-  const workflowFailureRate = completedRuns ? Math.round((workflows.recentFailedRuns / completedRuns) * 1000) / 10 : null;
-  kpis.push({ key: "workflow_failure_rate_24h", title: "Workflow failure rate", objective: "Keep production workflow failures low.", unit: "percent", direction: "max", target: 5, warning: 15, value: workflowFailureRate, status: statusFor(workflowFailureRate, "max", 5, 15), evidence: `${workflows.recentFailedRuns} failed/timed-out recent runs across ${workflows.total} registered workflows.`, organizationId: org, workspace });
+  const executions = state.summary.workflows.executions24h;
+  const workflowFailureRate = executions?.terminal ? Math.round((executions.failed / executions.terminal) * 1000) / 10 : null;
+  const workflowEvidence = executions === null
+    ? "Recorded workflow execution counts could not be verified."
+    : executions.terminal === 0
+      ? "No recorded production workflow executions recorded in the past 24 hours have succeeded, failed, or timed out."
+      : `${executions.failed} failed/timed-out of ${executions.terminal} recorded production workflow executions recorded in the past 24 hours. Excludes pending and cancelled runs.`;
+  kpis.push({ key: "workflow_failure_rate_24h", title: "Recorded workflow failure rate", objective: "Keep failures low for production workflows recorded in the registry.", unit: "percent", direction: "max", target: 5, warning: 15, value: workflowFailureRate, status: statusFor(workflowFailureRate, "max", 5, 15), evidence: workflowEvidence, organizationId: org, workspace });
   kpis.push({ key: "unhealthy_integrations", title: "Unhealthy integrations", objective: "Keep required workspace integrations connected and valid.", unit: "count", direction: "max", target: 0, warning: 1, value: state.summary.integrations.unhealthy, status: statusFor(state.summary.integrations.unhealthy, "max", 0, 1), evidence: `${state.summary.integrations.unhealthy} unhealthy of ${state.summary.integrations.total} integrations.`, organizationId: org, workspace });
   kpis.push({ key: "critical_operational_signals", title: "Critical operational signals", objective: "Resolve critical operational conditions before they compound.", unit: "count", direction: "max", target: 0, warning: 1, value: state.summary.signals.critical, status: statusFor(state.summary.signals.critical, "max", 0, 1), evidence: `${state.summary.signals.critical} critical and ${state.summary.signals.high} high active signals.`, organizationId: org, workspace });
   if (state.summary.leads) {
