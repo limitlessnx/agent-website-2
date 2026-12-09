@@ -7,7 +7,8 @@ const { projectSiteVisit, getSiteVisits } = load("lib/real-estate-site-visits.ts
 
 const request = { id: "inspection-a", status: "requested", customer_id: "customer-a",
   property_id: "property-a", property_query_text: null, requested_start_at: null,
-  timezone: "Africa/Lagos", canonical_appointment_id: null, appointment_external_event_id: null };
+  timezone: "Africa/Lagos", canonical_appointment_id: null, appointment_external_event_id: null,
+  metadata: { requested_local_date: "2026-12-11" } };
 const booking = { ...request, status: "booked", requested_start_at: "2030-01-01T10:00:00Z",
   canonical_appointment_id: "appointment-a", appointment_external_event_id: "calendar-event-a" };
 const confirmed = { id: "appointment-a", status: "confirmed", customer_id: "customer-a",
@@ -16,6 +17,9 @@ const confirmed = { id: "appointment-a", status: "confirmed", customer_id: "cust
 test("Maia requests appear without a calendar; only a matching provider-backed booking confirms", () => {
   assert.equal(projectSiteVisit(request)?.status, "Requested");
   assert.equal(projectSiteVisit(request)?.startAt, null);
+  assert.equal(projectSiteVisit(request)?.requestedDay, "2026-12-11");
+  assert.equal(projectSiteVisit({ ...request, metadata: { requested_local_date: "2026-02-30" } })?.requestedDay, null);
+  assert.equal(projectSiteVisit({ ...request, metadata: { requested_local_date: "11 December" } })?.requestedDay, null);
   assert.equal(projectSiteVisit({ ...booking, status: "booking_pending" }, confirmed)?.status, "Awaiting confirmation");
   assert.equal(projectSiteVisit(booking)?.status, "Needs review");
   assert.equal(projectSiteVisit(booking, { ...confirmed, external_event_id: null })?.status, "Needs review");
@@ -24,6 +28,7 @@ test("Maia requests appear without a calendar; only a matching provider-backed b
   assert.equal(projectSiteVisit(booking, { ...confirmed, status: "cancelled" }), null);
   assert.equal(projectSiteVisit(booking, confirmed)?.status, "Confirmed");
   assert.equal(projectSiteVisit(booking, confirmed)?.assigned, true);
+  assert.equal(projectSiteVisit(booking, confirmed)?.requestedDay, null);
 });
 
 test("inspection card reads and enriches only the active workspace's records", async () => {

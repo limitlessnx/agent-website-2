@@ -5,6 +5,7 @@ type Inspection = {
   id: string; status: string; customer_id: string | null; property_id: string | null;
   property_query_text: string | null; requested_start_at: string | null; timezone: string;
   canonical_appointment_id: string | null; appointment_external_event_id: string | null;
+  metadata?: unknown;
 };
 type Appointment = {
   id: string; status: string; customer_id: string | null; start_at: string | null;
@@ -12,13 +13,22 @@ type Appointment = {
 };
 export type SiteVisit = {
   id: string; title: string; customerName: string | null; startAt: string | null;
+  requestedDay: string | null;
   timezone: string; status: "Requested" | "Awaiting confirmation" | "Confirmed" | "Needs review";
   assigned: boolean;
 };
 
 const PENDING = ["requested", "requested_verification", "unavailable", "booking_pending", "reschedule_pending", "cancellation_pending"];
 const BOOKED = ["booked", "rescheduled"];
-const FIELDS = "id,status,customer_id,property_id,property_query_text,requested_start_at,timezone,canonical_appointment_id,appointment_external_event_id";
+const FIELDS = "id,status,customer_id,property_id,property_query_text,requested_start_at,timezone,canonical_appointment_id,appointment_external_event_id,metadata";
+
+export function readSiteVisitRequestedDay(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== "object" || !("requested_local_date" in metadata)) return null;
+  const day = metadata.requested_local_date;
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const parsed = new Date(day + "T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
+}
 
 export function projectSiteVisit(inspection: Inspection, appointment?: Appointment) {
   if (appointment && ["cancelled", "completed", "no_show"].includes(appointment.status)) return null;
@@ -34,6 +44,7 @@ export function projectSiteVisit(inspection: Inspection, appointment?: Appointme
     : "Awaiting confirmation";
   return {
     status, startAt: confirmed ? appointment!.start_at : inspection.requested_start_at,
+    requestedDay: confirmed ? null : readSiteVisitRequestedDay(inspection.metadata),
     assigned: confirmed && Boolean(appointment?.assigned_membership_id),
   };
 }

@@ -233,6 +233,11 @@ export default function DashboardHomeExperience({
                     } catch {
                       when = "Time unavailable";
                     }
+                  } else if (viewing.requestedDay) {
+                    const day = new Date(viewing.requestedDay + "T00:00:00Z").toLocaleDateString("en-GB", {
+                      day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+                    });
+                    when = `${day} · Time not set`;
                   }
                   return <Link href={`${paths.inspections}?inspection=${encodeURIComponent(viewing.id)}`} prefetch={false} className={styles.paymentRow} key={viewing.id}>
                     <span className={styles.paymentAvatar}><CalendarDays size={16} /></span>

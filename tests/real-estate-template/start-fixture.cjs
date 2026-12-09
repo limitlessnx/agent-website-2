@@ -62,7 +62,7 @@ const server = http.createServer((request, response) => {
     const visit = {
       id:"73400000-0000-4000-8000-000000000001", organization_id:orgId,
       status:"requested_verification", source:"synthetic_maia", timezone:"Africa/Lagos",
-      requested_start_at:null, property_query_text:"Fixture estate viewing", property_verification_status:"unresolved",
+      requested_start_at:null, metadata:{requested_local_date:"2030-01-04"}, property_query_text:"Fixture estate viewing", property_verification_status:"unresolved",
       property_id:null, customer_id:null, canonical_appointment_id:null, appointment_external_event_id:null,
     };
     if (table === "real_estate_inspections") {

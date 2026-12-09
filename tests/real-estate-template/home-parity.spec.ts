@@ -102,7 +102,7 @@ test('Maia request opens its exact inspection without a calendar', async ({ page
  });
  await page.context().addCookies([{name:'fluxknight_client_session',value:token({userId:'qa-site-visits',email:'owner@example.test',organizationId:'10000000-0000-4000-8000-000000000001',organizationSlug:'qa-real-estate',membershipId:'qa-membership',role:'owner'}),url:'http://127.0.0.1:4860'}]);
  await page.goto('/portal',{waitUntil:'networkidle'});
- const visit=page.getByRole('link',{name:/Fixture estate viewing.*Time not set.*Requested/});
+ const visit=page.getByRole('link',{name:/Fixture estate viewing.*4 Jan 2030.*Time not set.*Requested/});
  await expect(visit).toBeVisible();
  await visit.click();
  await expect(page).toHaveURL(/inspection=73400000-0000-4000-8000-000000000001/, {timeout:15000});
