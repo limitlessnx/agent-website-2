@@ -95,7 +95,7 @@ test('report store forwards tenant context and does not report successful persis
   assert.equal(input.organizationId, other);
 });
 function metaFixture({ known = true, ambiguous = false, invalidSignature = false, failWrite = false, failCanonical = false, messageKind } = {}) {
-  const writes = [], canonical = [], echoes = [], taskRequests = [], calls = { dispatch: 0, agentQueries: 0 };
+  const writes = [], canonical = [], echoes = [], durationInputs = [], taskRequests = [], calls = { dispatch: 0, agentQueries: 0 };
   const admin = { from(table) {
     const q = { select: () => q, insert: () => q, in: () => q, eq: () => q, order: () => q, maybeSingle: async () => ({ data: null, error: null }),
       then(resolve, reject) { if (table === 'agents') calls.agentQueries++; const data = table === 'organization_integrations' && known ? [{ organization_id: org, configuration: { phone_number_id: 'synthetic-number', maia_active: true } }, ...(ambiguous ? [{ organization_id: other, configuration: { phone_number_id: 'synthetic-number' } }] : [])] : table === 'agents' && messageKind ? [{ id: 'synthetic-maia', slug: 'maia' }] : []; return Promise.resolve({ data, error: null }).then(resolve, reject); },
@@ -108,14 +108,16 @@ function metaFixture({ known = true, ambiguous = false, invalidSignature = false
     '@/lib/human-operations': { syncHandoffNotificationStatus: async () => {} },
     '@/lib/real-estate-provider-status': { syncRealEstateProviderStatus: async v => { canonical.push(v); if (failCanonical) throw Error('PRIVATE_STORAGE_ERROR'); } },
     '@/lib/whatsapp-delivery-ledger': { applyLegacyWhatsAppReceipt: async v => { writes.push(v); if (failWrite) throw Error('Synthetic persistence unavailable'); return true; } },
-    '@/lib/limitless-installment-recovery-receipts': { syncLimitlessInstallmentRecoveryReceipt: async () => false }, '@/lib/maia-whatsapp-calling': {},
+    '@/lib/limitless-installment-recovery-receipts': { syncLimitlessInstallmentRecoveryReceipt: async () => false }, '@/lib/maia-whatsapp-calling': { acceptMaiaWhatsAppCall: async () => ({ ignored: true }) },
+    '@/lib/runtime/verified-communication-usage': { observeMaiaCallDuration: async (_admin, input) => { durationInputs.push(input); return 'recorded'; } },
   }, '', { process: { env: { WHATSAPP_APP_SECRET: 'synthetic-secret' } }, console: quiet });
   const value = { metadata: { phone_number_id: 'synthetic-number' }, statuses: [{ id: message, status: 'delivered', timestamp: '1795052000' }] };
   if (messageKind === 'echo') value.message_echoes = [{ id: 'synthetic-echo', to: '15555550123', type: 'text', text: { body: 'Synthetic human reply' } }];
   if (messageKind === 'inbound') value.messages = [{ id: 'synthetic-inbound', from: '15555550123', type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body: 'Synthetic inquiry' } }];
+  if (messageKind === 'call') value.calls = [{ id: 'synthetic-call', from: '15555550123', event: 'terminate', status: 'COMPLETED', duration: 61 }];
   const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: messageKind === 'echo' ? 'smb_message_echoes' : 'messages', value }] }] });
   const signature = 'sha256=' + createHmac('sha256', 'synthetic-secret').update(raw).digest('hex');
-  return { route, writes, canonical, calls, echoes, taskRequests, request: { text: async () => raw, headers: new Headers({ 'x-hub-signature-256': invalidSignature ? 'sha256=invalid' : signature }) } };
+  return { route, writes, canonical, calls, echoes, durationInputs, taskRequests, request: { text: async () => raw, headers: new Headers({ 'x-hub-signature-256': invalidSignature ? 'sha256=invalid' : signature }) } };
 }
 test('signed Meta receipts retain verified organization without requiring a published agent', async () => {
   const f = metaFixture(); assert.equal((await f.route.POST(f.request)).status, 200);
@@ -171,4 +173,19 @@ test('Twilio callback applies its signed account binding and rejects invalid sig
     assert.equal(await state(db), 'delivered');
     valid = false; assert.equal((await route.POST(request('read'))).status, 401); assert.equal(await state(db), 'delivered');
   } finally { await db.close(); }
+});
+
+test('signed terminal call reaches duration observer with the resolved tenant and agent, not payload hints', async () => {
+  const f = metaFixture({ messageKind: 'call' });
+  assert.equal((await f.route.POST(f.request)).status, 200);
+  assert.equal(f.durationInputs.length, 1);
+  const observed = f.durationInputs[0];
+  assert.equal(observed.organizationId, org);
+  assert.equal(observed.agentId, 'synthetic-maia');
+  assert.equal(observed.duration, 61);
+  assert.equal(observed.callId, 'synthetic-call');
+  assert.equal(f.calls.dispatch, 0);
+  const invalid = metaFixture({ messageKind: 'call', invalidSignature: true });
+  assert.equal((await invalid.route.POST(invalid.request)).status, 401);
+  assert.equal(invalid.durationInputs.length, 0);
 });
