@@ -25,6 +25,7 @@ function mocks(resolvedTarget, reportCalls) {
     '@/lib/leo-proactive-monitor': {
       scanLeoProactiveSignals: async () => ({ generatedAt: now.toISOString(), total: 0, critical: 0, high: 0, medium: 0, low: 0, audit: {}, signals: [] }),
     },
+    '@/lib/leo-workflow-metrics': { getLeoWorkflowExecutionCounts: async () => ({ failed: 0, succeeded: 0, terminal: 0 }) },
     '@/lib/workflow-registry': {
       getWorkflowRuns: async () => [],
       getWorkflows: async () => [],
@@ -76,3 +77,15 @@ for (const builder of builders) {
     assert.deepEqual(reportCalls, []);
   });
 }
+
+
+test("business state does not fall back to platform data for an unresolved or mismatched workspace", async () => {
+  const reportCalls = [];
+  for (const resolved of [null, target(OTHER, 'Other Realty', 'other-realty')]) {
+    const handlers=mocks(resolved,reportCalls);
+    handlers['@/lib/supabase/admin'].createAdminClient=()=>{throw new Error("unexpected data access");};
+    const module=load(path.join(root,'lib','leo-business-state.ts'),handlers);
+    await assert.rejects(module.buildLeoUnifiedBusinessState({identity:{scope:'super_admin'},organizationId:LIMITLESS,now}),/could not be verified/);
+  }
+  assert.deepEqual(reportCalls,[]);
+});
