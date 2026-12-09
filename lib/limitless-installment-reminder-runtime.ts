@@ -1,3 +1,4 @@
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { withFluxAiOperation } from "@/lib/flux-ai-operation";
 import { calculateFluxCredits } from "@/lib/fluxknight-plans";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -305,7 +306,18 @@ async function sendAttempt(args: {
       }
     }
 
-    const delivery = await withFluxAiOperation({organizationId:String(plan.organization_id),feature:"reminders",action:"whatsapp_follow_up_reminder",source:"installment_reminder",context:{payment_plan_id:plan.id,reminder_attempt_id:attemptId},operationId:attemptId,request:{paymentPlanId:plan.id,templateId:template.id,scheduledFor},failure:"delivery"}, () => sendWhatsAppMessage({
+    const metering = operationMeteringMetadata({
+      organizationId: plan.organization_id,
+      executionAnchor: attemptId,
+      step: "send",
+      lane: "provider_adapter",
+      kind: "communication",
+      channel: "whatsapp",
+      unit: "message",
+      feature: "reminders",
+      credit: { mode: "reservation", source: "installment_reminder", action: "whatsapp_follow_up_reminder" },
+    });
+    const delivery = await withFluxAiOperation({organizationId:String(plan.organization_id),feature:"reminders",action:"whatsapp_follow_up_reminder",source:"installment_reminder",context:{payment_plan_id:plan.id,reminder_attempt_id:attemptId,...metering},operationId:attemptId,request:{paymentPlanId:plan.id,templateId:template.id,scheduledFor},failure:"delivery"}, () => sendWhatsAppMessage({
       organizationId: String(plan.organization_id),
       to: String(plan.client_phone || "").replace(/[^\d]/g, ""),
       text: renderLocalTemplate(String(template.message_template || ""), values),
