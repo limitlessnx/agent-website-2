@@ -44,15 +44,15 @@
     "tenant-photography-studio-chromium-430.png": "50d0260e31f3922b232b3dfca87d89f482978d0d713e24f1097de08cd2fc4380",
     "tenant-photography-studio-chromium-768-mobile-navigation.png": "385ad1f81ecfbb7b1b17ad780a436664d9aec7a6ba77e278d9d812f54b98023f",
     "tenant-photography-studio-chromium-768.png": "2d77272b8a83c17c7cc46027c05f8e1b9c58f7d7c5c01ea12df5221fb7c32c0d",
-    "tenant-real-estate-chromium-1024.png": "dd4a699070fcdd951f9ad1bff295ad14615992842814ccdf7a10b3d06fde3ce7",
-    "tenant-real-estate-chromium-1440.png": "4e2c3de84d64a9892a003ec1cf8ff70d2f39f8044d750ca8c172d007200e3e95",
-    "tenant-real-estate-chromium-1920.png": "dccd9c6c1cf3849772e7cef0e4738ec4b8d024265bd397646e63237ca40771a3",
+    "tenant-real-estate-chromium-1024.png": "d4ad409035ba726e5d48e030ca51ca124e0ac9a050182f936ba3ed68779caa0e",
+    "tenant-real-estate-chromium-1440.png": "b34748d1e18a534efc2e57e933035542b9d1a1c1555b4c3f5c61775effdcc83c",
+    "tenant-real-estate-chromium-1920.png": "0550e0f928ce4879f0ff743d8bbd597b0dfd53bab06db26e0cc92e5feaffd9a3",
     "tenant-real-estate-chromium-360-mobile-navigation.png": "a6f20fdbb074de8891b17a82174ffffd5e52bb16e9a22b32926fbd94dfdd652e",
-    "tenant-real-estate-chromium-360.png": "e45c37e210edf12be725bf980350ed17b2bec44c50fa22a0d38af5ace50c2256",
+    "tenant-real-estate-chromium-360.png": "cdad9c7dfae0ef4c405796a99e46bffc3a351242874eaa713a81aaebcad933cb",
     "tenant-real-estate-chromium-430-mobile-navigation.png": "e24300e81173d22306043413deba8e7384f49062dade7a56e3763016273046d9",
-    "tenant-real-estate-chromium-430.png": "e5aafa7754a90ff0080f5af397015e074cd638894482b97dc6208a400e5711a4",
+    "tenant-real-estate-chromium-430.png": "3c27fb2f066322b4933bc5c4063c9897c5b70756b6009e720d0c6534c067fb26",
     "tenant-real-estate-chromium-768-mobile-navigation.png": "e12e0e9e7ad365ca55418145982f26574da01afe4dcaee067bff6ee8971ae7b9",
-    "tenant-real-estate-chromium-768.png": "c9ab74f6d164f9853c34d1c54274b8e29ca203de2e0fffc27e5f9b2b30cbc756"
+    "tenant-real-estate-chromium-768.png": "a8b550f3283d3c75ab99b2b3218718c699f9a5fc796a7abeca33843902303ff2"
   },
   "amendments": [
     {
@@ -122,6 +122,22 @@
         "tenant-real-estate-chromium-768.png"
       ],
       "rationale": "Inspected the six real estate homes and three mobile navigation captures at native resolution. The shared reference home, frame, sidebar, workspace selector, mobile navigation and Leo launcher remain contained. Close controls and keyboard focus are visible; unavailable sources stay explicit. All non-real-estate references and comparison thresholds are unchanged. The general desktop candidates include the already released Campaigns link; their existing references were retained."
+    },
+    {
+      "reviewedAt": "2026-12-09T08:29:35Z",
+      "reviewer": "ChatGPT implementation review",
+      "runtimeSourceCommit": "ddb29cc76073665c47f430b67a14a9d6e59b9fa0",
+      "captureRun": "https://github.com/limitlessnx/agent-website-2/actions/runs/48259472296",
+      "candidateArtifact": 16262307121,
+      "scope": [
+        "tenant-real-estate-chromium-360.png",
+        "tenant-real-estate-chromium-430.png",
+        "tenant-real-estate-chromium-768.png",
+        "tenant-real-estate-chromium-1024.png",
+        "tenant-real-estate-chromium-1440.png",
+        "tenant-real-estate-chromium-1920.png"
+      ],
+      "rationale": "Refresh only the six real-estate home screenshots after adding the Needs Attention card below the existing summary. The capture archive checksum was verified, with the mobile and desktop layout reviewed. Existing screenshot tolerances, mobile navigation references and other industry baselines remain unchanged."
     }
   ]
 }
