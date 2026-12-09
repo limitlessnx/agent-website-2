@@ -58,6 +58,22 @@ const server = http.createServer((request, response) => {
     );
   }
   let result = fixture(url);
+  if (mode === "site-visits") {
+    const visit = {
+      id:"73400000-0000-4000-8000-000000000001", organization_id:orgId,
+      status:"requested_verification", source:"synthetic_maia", timezone:"Africa/Lagos",
+      requested_start_at:null, property_query_text:"Fixture estate viewing", property_verification_status:"unresolved",
+      property_id:null, customer_id:null, canonical_appointment_id:null, appointment_external_event_id:null,
+    };
+    if (table === "real_estate_inspections") {
+      const idFilter = url.searchParams.get("id");
+      const statuses = url.searchParams.get("status");
+      result = url.searchParams.get("organization_id") === "eq."+orgId &&
+        (!idFilter || idFilter === "eq."+visit.id) && (!statuses || statuses.includes(visit.status)) ? [visit] : [];
+    }
+    if (table === "appointments" || table === "appointment_calendar_resources") result=[];
+  }
+
   if (table === "organizations") result = [{id:orgId,slug:`qa-${industries[index]}`,name:"Synthetic organization",status:"active",metadata:{industry:industries[index],workspace_mode:mode.startsWith("free")?"free":"configured",qa_test:true,outbound_disabled:true}}];
   if (table === "client_onboarding_profiles") result = [{...(Array.isArray(result)?result[0]:{}),id:`profile-${orgId}`,organization_id:orgId,user_id:user,business_name:"An organization with a deliberately long business name for responsive checks",industry:mode==="unknown"?"An unlisted organization":industries[index],business_knowledge:{},status:"configuration",whatsapp_preferences:{},requested_agents:[],channels:[],existing_tools:[]}];
   if (table === "client_onboarding_profiles" && progressUser === user && mode.startsWith("progress-")) {

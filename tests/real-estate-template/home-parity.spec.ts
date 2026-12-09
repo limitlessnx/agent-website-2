@@ -93,3 +93,21 @@ test('tenant home keeps the reference cards in the same positions',async({browse
  }
  await referenceContext.close();await tenantContext.close();
 });
+
+test('Maia request opens its exact inspection without a calendar', async ({ page }) => {
+ await page.route('**/*', route => {
+  const req=route.request();
+  if(new URL(req.url()).origin!=='http://127.0.0.1:4860') return route.abort();
+  return ['GET','HEAD'].includes(req.method()) ? route.continue() : route.abort();
+ });
+ await page.context().addCookies([{name:'fluxknight_client_session',value:token({userId:'qa-site-visits',email:'owner@example.test',organizationId:'10000000-0000-4000-8000-000000000001',organizationSlug:'qa-real-estate',membershipId:'qa-membership',role:'owner'}),url:'http://127.0.0.1:4860'}]);
+ await page.goto('/portal',{waitUntil:'networkidle'});
+ const visit=page.getByRole('link',{name:/Fixture estate viewing.*Time not set.*Requested/});
+ await expect(visit).toBeVisible();
+ await visit.click();
+ await expect(page).toHaveURL(/inspection=73400000-0000-4000-8000-000000000001/, {timeout:15000});
+ await expect(page.locator('details#inspection-73400000-0000-4000-8000-000000000001')).toHaveAttribute('open','');
+ await expect(page.getByText('Calendar confirmation: Not confirmed')).toBeVisible();
+ await page.goto('/portal/real-estate/inspections?inspection=73400000-0000-4000-8000-000000000002');
+ await expect(page.getByRole('alert')).toContainText('couldn’t be opened in this workspace');
+});

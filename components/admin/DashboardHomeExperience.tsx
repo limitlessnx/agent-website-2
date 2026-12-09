@@ -223,7 +223,23 @@ export default function DashboardHomeExperience({
             <section className={styles.compactCard}>
               <header className={styles.sectionHeader}><div><span className={styles.sectionKicker}>UPCOMING VIEWINGS</span><h2>Next appointments</h2></div><Link href={`${paths.inspections}`}>See all <ChevronRight size={14} /></Link></header>
               <div className={styles.paymentList}>
-                {limitless.upcomingViewings.map((viewing) => <Link href={`${paths.inspections}`} className={styles.paymentRow} key={viewing.id}><span className={styles.paymentAvatar}><CalendarDays size={16} /></span><span className={styles.paymentCopy}><strong>{viewing.title}</strong><small>{viewing.startAt ? new Date(viewing.startAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : "Time pending"}{viewing.customerName ? ` · ${viewing.customerName}` : ""}</small></span><b>{viewing.status.replaceAll("_", " ")}</b><ChevronRight size={15} /></Link>)}
+                {limitless.upcomingViewings.map((viewing) => {
+                  let when = "Time not set";
+                  if (viewing.startAt) {
+                    try {
+                      when = new Date(viewing.startAt).toLocaleString("en-NG", {
+                        dateStyle: "medium", timeStyle: "short", timeZone: viewing.timezone,
+                      });
+                    } catch {
+                      when = "Time unavailable";
+                    }
+                  }
+                  return <Link href={`${paths.inspections}?inspection=${encodeURIComponent(viewing.id)}`} prefetch={false} className={styles.paymentRow} key={viewing.id}>
+                    <span className={styles.paymentAvatar}><CalendarDays size={16} /></span>
+                    <span className={styles.paymentCopy}><strong>{viewing.title}</strong><small>{[viewing.customerName, when, viewing.assigned ? "Agent assigned" : null].filter(Boolean).join(" · ")}</small></span>
+                    <b>{viewing.status}</b><ChevronRight size={15} />
+                  </Link>;
+                })}
                 {!limitless.upcomingViewings.length ? <div className={styles.emptyInline}>{limitless.appointmentsAvailable === false ? "Viewing records unavailable for this role or connection." : "No upcoming viewings are recorded."}</div> : null}
               </div>
             </section>
