@@ -115,3 +115,22 @@ test('owner sees an in-app confirm option without a connected calendar', async (
   await expect(confirmed.getByText('WhatsApp confirmation held · Not sent',{exact:true})).toBeVisible();
   await expect(confirmed.getByText(/Your inspection at Synthetic estate is confirmed.*11:00.*Lagos time/)).toBeVisible();
 });
+
+test('Maia request opens its exact inspection without a calendar', async ({ page }) => {
+ await page.route('**/*', route => {
+  const req=route.request();
+  if(new URL(req.url()).origin!=='http://127.0.0.1:4860') return route.abort();
+  return ['GET','HEAD'].includes(req.method()) ? route.continue() : route.abort();
+ });
+ await page.context().addCookies([{name:'fluxknight_client_session',value:token({userId:'qa-site-visits',email:'owner@example.test',organizationId:'10000000-0000-4000-8000-000000000001',organizationSlug:'qa-real-estate',membershipId:'qa-membership',role:'owner'}),url:'http://127.0.0.1:4860'}]);
+ await page.goto('/portal',{waitUntil:'networkidle'});
+ const visit=page.getByRole('link',{name:/Fixture estate viewing.*4 Jan 2030.*Time not set.*Requested/});
+ await expect(visit).toBeVisible();
+ await expect(page.getByRole('link',{name:/Fixture in-app booking.*Confirmed/})).toBeVisible();
+ await visit.click();
+ await expect(page).toHaveURL(/inspection=73400000-0000-4000-8000-000000000001/, {timeout:15000});
+ await expect(page.locator('details#inspection-73400000-0000-4000-8000-000000000001')).toHaveAttribute('open','');
+ await expect(page.getByText('Calendar confirmation: Not confirmed')).toBeVisible();
+ await page.goto('/portal/real-estate/inspections?inspection=73400000-0000-4000-8000-000000000002');
+ await expect(page.locator('main.real-estate-page').getByRole('alert')).toContainText('couldn’t be opened in this workspace');
+});
