@@ -57,6 +57,12 @@ Production snapshot (trailing 30 days, inspected December 9, 2026; counts are cr
 
 No paid service, quota, price, trial rule, provider routing, consent check, or messaging schedule changes in this milestone. Roll back the source commit to remove new tags; prior reservations and ledger entries remain valid.
 
+### A4: confirmed communication usage
+
+Record measured operations in the existing `usage_ledger`; the immutable Flux Credit ledger is still the only financial authority. Signed Resend delivery events in the existing Gencouv lane count once per persisted outbound message after matching provider email identity and organization. A send, open, or unknown receipt does not count. Gencouv has no corresponding AI debit in this lane; its delivery observation is explicitly unlinked. Generic email runtime send/receipt coverage remains unverified and is not inferred from model response IDs or the Gencouv lane.
+
+A signed, completed Meta call with positive reported duration records actual seconds only if exactly one existing debit matches the organization, agent, call and phone binding. Accept-only, missing duration, legacy unbound, or ambiguous rows are not billed differently and do not become measured seconds. Storage errors and receipts arriving before the acceptance debit can leave measurement unavailable; they are not treated as zero or recharged. No live sends, provider changes, rates, trial enforcement or new tables.
+
 ## Ordered portfolio
 
 | Milestone | Reuse, deliver and verify |
