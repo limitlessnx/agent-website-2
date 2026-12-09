@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { getAdminSession } from "@/lib/admin-auth";
 import { requireAutomationApiKey } from "@/lib/limitless-api-auth";
 import {
@@ -51,6 +52,8 @@ export async function POST(request: NextRequest) {
     workflowId = workflow.id;
     const run = await createWorkflowRun(workflow, payload);
     runId = run.id;
+    const metering = operationMeteringMetadata({organizationId:run.organization_uuid,executionAnchor:run.id,step:"dispatch",
+      lane:"workflow_registry",kind:"workflow_execution",channel:"internal",unit:"execution",credit:{mode:"unlinked"}});
     const startedIso = new Date().toISOString();
 
     await Promise.all([
@@ -97,7 +100,7 @@ export async function POST(request: NextRequest) {
       await Promise.all([
         updateWorkflowRun(run.id, {
           status: "succeeded",
-          output_payload: { result },
+          output_payload: { result, ...metering },
           duration_ms: durationMs,
           completed_at: completedAt,
         }),

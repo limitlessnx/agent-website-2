@@ -14,13 +14,15 @@ function load(file,mocks={}) {
 }
 const contract=load('lib/leo-execution/contract.ts');
 const org='00000000-0000-4000-8000-000000000001';
+const executionId='00000000-0000-4000-8000-000000000002';
 const action=contract.crmAction({agent_id:org,customer_id:org,message:'Approved text'},org);
 const identity={scope:'tenant',role:'manager',userId:'user',organizationId:org,channel:'chat',globalScope:false};
 function fixture(options={}) {
-  let row={id:'execution',organization_id:org,approval_id:'approval',principal:'user:user',session_id:'session',channel:'chat',identity,arguments:action,action_digest:contract.digest(action),status:'queued',authorized_until:new Date(Date.now()+900000).toISOString(),result:null,error:null,...options.row};
+  let row={id:executionId,organization_id:org,approval_id:'approval',principal:'user:user',session_id:'session',channel:'chat',identity,arguments:action,action_digest:contract.digest(action),status:'queued',authorized_until:new Date(Date.now()+900000).toISOString(),result:null,error:null,...options.row};
   const approval={consumed_at:new Date().toISOString(),execution_id:row.id,organization_id:org,principal:row.principal,session_id:row.session_id,channel:row.channel,action_digest:row.action_digest,...options.approval};
   const state={sends:0,checks:0,logs:0};
   const worker=load('lib/leo-execution/worker.ts',{
+    '@/lib/runtime/operation-metering':load('lib/runtime/operation-metering.ts'),
     './contract':{...contract,crmTriggerEnabled:()=>options.enabled!==false},
     './store':{loadExecution:async()=>({...row}),transition:async(id,from,patch)=>{if(!from.includes(row.status))return null; row={...row,...patch};return {...row};}},
     './authorization':{currentCrmIdentity:async()=>{state.checks++;if(options.revoked)throw Error('revoked');return identity;},validateCrmBindings:async()=>{if(options.tenantMismatch)throw Error('tenant');return {phone:'15550000000'};}},
@@ -31,7 +33,7 @@ function fixture(options={}) {
     '@/lib/flux-credits':{assertFluxFeatureAccess:async()=>{if(options.billing)throw Error('feature');}},
     '@/lib/canonical-customer':{getOrCreateCanonicalConversation:async()=> 'conversation',addCanonicalCrmMessage:async()=>{state.logs++;if(options.logFailure)throw Error('log');}},
   });
-  return {run:()=>worker.runCrmFollowup('execution'),state,row:()=>row};
+  return {run:()=>worker.runCrmFollowup(executionId),state,row:()=>row};
 }
 test('canonical action rejects arbitrary recipient, channel or worker choice and hashes key order stably',()=>{
   assert.equal(contract.digest({b:2,a:1}),contract.digest({a:1,b:2}));
@@ -42,6 +44,9 @@ test('worker records provider acceptance separately from delivery and duplicate/
   assert.equal(f.state.sends,1);const result=await f.run();
   assert.equal(result.status,'completed');assert.equal(result.result.delivery_status,'provider_accepted');
   assert.equal(result.result.providerMessageId,'receipt');assert.equal(f.state.sends,1);
+  assert.equal(result.result.metering_execution_anchor,executionId);
+  assert.equal(result.result.metering_organization_id,org);
+  assert.equal(result.result.metering_credit_link,'unlinked');
 });
 for(const [name,options] of Object.entries({revoked:{revoked:true},tenant:{tenantMismatch:true},expiry:{row:{authorized_until:new Date(0).toISOString()}},approval:{approval:{execution_id:'other'}},principal:{row:{principal:'user:other'}},binding:{row:{action_digest:'changed'}},handoff:{handoff:true},window:{closed:true},feature:{billing:true},disabled:{enabled:false}})) {
   test(`worker fails closed before delivery: ${name}`,async()=>{const f=fixture(options);const result=await f.run();assert.equal(result.status,'failed');assert.equal(f.state.sends,0);});

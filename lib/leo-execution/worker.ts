@@ -1,3 +1,4 @@
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppMessage } from "@/lib/whatsapp-delivery";
 import { hotelConversationState } from "@/lib/hotel-communications";
@@ -40,13 +41,15 @@ export async function runCrmFollowup(executionId: string) {
       // Suppress implicit property-media lookup; only the approved text is sent.
       propertyImageUrls: [], propertyVideoUrls: [], textOnly: true });
     if (!delivery.providerMessageId) throw new Error("Provider returned no acceptance receipt.");
-    const result = { delivery_status: "provider_accepted", providerMessageId: delivery.providerMessageId,
+    const metering = operationMeteringMetadata({organizationId:row.organization_id,executionAnchor:row.id,step:"followup",
+      lane:"leo_crm",kind:"communication",channel:"whatsapp",unit:"message",feature:"follow_ups",credit:{mode:"unlinked"}});
+    const result = { ...metering, delivery_status: "provider_accepted", providerMessageId: delivery.providerMessageId,
       message: "Follow-up submitted to the provider. Delivery is not yet confirmed." };
     // Persist acceptance before optional CRM logging, so a logging failure cannot trigger another send.
     const completed = await transition(row.id, ["sending"], { status: "completed", result, error: null });
     if (!completed) throw new Error("CRM acceptance could not be recorded.");
     await addCanonicalCrmMessage({ organizationId: row.organization_id, conversationId, senderType: "agent", direction: "outbound",
-      content: action.message, externalMessageId: delivery.providerMessageId, status: "sent", metadata: { source: "leo_trigger_crm", execution_id: row.id, delivery_status: "provider_accepted" } })
+      content: action.message, externalMessageId: delivery.providerMessageId, status: "sent", metadata: { source: "leo_trigger_crm", execution_id: row.id, delivery_status: "provider_accepted", ...metering } })
       .catch(() => undefined);
     return executionResult(completed);
   } catch {

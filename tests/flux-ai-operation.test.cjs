@@ -53,3 +53,23 @@ test('financial RPCs remain service-only and reconciliation replacement rejects 
  const f=await fixture(t);await f.db.exec('set role authenticated');await assert.rejects(f.db.query('select get_flux_credit_period_usage($1)',[base.org]),/permission denied/);await f.db.exec('reset role');
  await assert.rejects(f.db.exec(migration()),/drifted/);await f.db.exec('rollback');
 });
+
+test('a dedicated Maia trace survives recovery into the existing ledger without a second debit',async t=>{
+ const f=await fixture(t,{failSettlement:true});
+ const {operationMeteringMetadata}=load('lib/runtime/operation-metering.ts');
+ const anchor='10000000-0000-4000-8000-000000000005';
+ const context=operationMeteringMetadata({organizationId:base.org,executionAnchor:anchor,step:'1',
+  lane:'maia_dedicated',kind:'ai_request',channel:'whatsapp',unit:'request',credit:{mode:'reservation',source:'maia_runtime',action:'web_ai'}});
+ const input={...f.input,source:'maia_runtime',operationId:anchor+':1',context};
+ await assert.rejects(f.op.withFluxAiOperation(input,f.run,f.describe),e=>e.doNotRedispatch);
+ const stored=(await f.db.query('select * from flux_credit_reservations')).rows[0];
+ assert.equal(JSON.parse(stored.metadata.operation_completion_json).context.metering_execution_anchor,anchor);
+ await base.reconcile(f.db,stored);
+ await base.reconcile(f.db,stored);
+ assert.equal(await base.count(f.db),1);
+ assert.equal(f.calls(),1);
+ const ledger=(await f.db.query('select metadata, credit_delta from flux_credit_ledger')).rows[0];
+ assert.equal(ledger.metadata.operation_context.metering_credit_link,'reservation');
+ assert.equal(ledger.metadata.operation_context.metering_organization_id,base.org);
+ assert.equal(Number(ledger.credit_delta),-2);
+});

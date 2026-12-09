@@ -8,6 +8,7 @@ function runtimeFixture({providerError=false,noKey=false}={}){
   const chain={select:()=>chain,eq:(key,value)=>{reads.push({table,key,value});return chain;},in:()=>chain,order:()=>chain,limit:()=>chain,maybeSingle:async()=>({data:result(table),error:null}),then:(resolve,reject)=>Promise.resolve({data:result(table),error:null}).then(resolve,reject)};return chain;
  }};
  const mocks={
+  '@/lib/runtime/operation-metering':load('lib/runtime/operation-metering.ts'),
   '@/lib/flux-ai-operation':{withFluxAiOperation:async(input,run,describe)=>{holds.push(input);const result=await run();const completion=describe(result);assert.equal(completion.reference,'model-receipt');assert.equal(completion.accepted,true);assert.ok(completion.cache);return result;}},
   '@/lib/supabase/admin':{createAdminClient:()=>admin},
   '@/lib/flux-ai-metering-core':{preflightChargeableFluxAi:async input=>assert.equal(input.organizationId,'own-org')},

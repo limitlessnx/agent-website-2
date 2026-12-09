@@ -1,3 +1,4 @@
+import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { transcribeWhatsAppAudio } from "@/lib/whatsapp-media-transcription";
 import { AbortTaskRunError, logger, task } from "@trigger.dev/sdk";
 import { runMaia, isMaiaSimpleGreeting } from "@/lib/ai/maia-runtime";
@@ -282,7 +283,9 @@ export const maiaProcessInboundMessage = task({
             content: result.reply,
             externalMessageId: delivery.providerMessageId || ("maia-runtime:" + result.sessionId + ":" + eventId),
             status: delivery.providerMessageId ? "sent" : "queued",
-            metadata: { provider: payload.provider || "meta_whatsapp", maia_session_id: result.sessionId },
+            metadata: { provider: payload.provider || "meta_whatsapp", maia_session_id: result.sessionId, maia_event_id: eventId,
+              ...operationMeteringMetadata({organizationId:payload.organizationId,executionAnchor:eventId,step:"reply",
+                lane:"maia_dedicated",kind:"communication",channel:"whatsapp",unit:"message",credit:{mode:"unlinked"}}) },
           });
         }
       }
