@@ -1,0 +1,44 @@
+name: Atlas verification
+
+on:
+  pull_request:
+    paths:
+      - 'app/api/gencouv/atlas/**'
+      - 'app/api/cron/gencouv-atlas-delivery/**'
+      - 'app/api/dashboard/gencouv/atlas/**'
+      - 'app/dashboard/gencouv/atlas/**'
+      - 'components/gencouv/Atlas*.tsx'
+      - 'lib/atlas/**'
+      - 'src/trigger/gencouv-atlas-delivery.ts'
+      - 'supabase/migrations/*_gencouv_atlas_*.sql'
+      - 'tests/atlas-*'
+      - 'tests/supabase-migration-ledger.test.mjs'
+      - 'tests/trigger-schedules-paused.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/atlas-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  atlas-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:atlas
+      - run: node --test tests/supabase-migration-ledger.test.mjs tests/trigger-schedules-paused.test.mjs
+  postgres-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/atlas-postgres-integration.sh
