@@ -76,3 +76,7 @@ A signed, completed Meta call with positive reported duration records actual sec
 | Industry expansion | Repeat a proven shared Real Estate workflow for a second real-estate tenant without custom code before expanding. Adapt eligible platform primitives to hospitality, photography and fitness without attaching real-estate rules. |
 
 Every milestone reports what existed, change, consolidation, evidence, deployed SHA/runtime readiness, tenant impact, remaining risk and next step. Production readiness requires exact build and runtime evidence, not only green builds.
+
+### B1 · WhatsApp inspection history
+
+The reference workspace audit found two Maia WhatsApp inspections. Both already pointed to canonical customers with WhatsApp conversations; neither had an inspection timeline event or a matching canonical CRM lead. New shared Maia WhatsApp inspections now project a request into the existing customer timeline using the verified conversation, persisted inspection ID, and original request timestamp. This does not create leads, reconcile past rows, copy tenant settings, or send messages. The existing source-key uniqueness keeps retries on one timeline event. A projection error is logged and does not stop the existing inspection handover. Next: audit the legacy-lead bridge and propose only deterministic, tenant-scoped links, with ambiguous candidates left for review.

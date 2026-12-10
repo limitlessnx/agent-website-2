@@ -14,7 +14,7 @@ function runtimeFixture({providerError=false,noKey=false}={}){
   '@/lib/flux-ai-metering-core':{preflightChargeableFluxAi:async input=>assert.equal(input.organizationId,'own-org')},
  };
  for(const name of ['maia-estate-tools','maia-estate-context','maia-property-tools','maia-hotel-tools','maia-appointment-tools'])mocks['@/lib/ai/'+name]={};
- for(const name of ['real-estate-access','real-estate-inspections','hotel-communication-policy','limitless-inspections','human-operations'])mocks['@/lib/'+name]={};
+ for(const name of ['real-estate-access','real-estate-inspections','canonical-customer','hotel-communication-policy','limitless-inspections','human-operations'])mocks['@/lib/'+name]={};
  mocks['@/lib/ai/limitless-handoff-policy.mjs']={};
  const runtime=load('lib/ai/maia-runtime.ts',mocks,'',{process:{env:noKey?{}:{OPENAI_API_KEY:'synthetic-test-key'}},fetch:async(url,options)=>{
   const body=JSON.parse(options.body);requests.push({url,body});return {ok:!providerError,status:providerError?503:200,json:async()=>providerError?{error:{message:'Synthetic outage'}}:{id:'model-receipt',output:[{type:'message',content:[{type:'output_text',text:'Our synthetic treatment is NGN 10,000.'}]}],usage:{input_tokens:10,output_tokens:12,total_tokens:22}}};

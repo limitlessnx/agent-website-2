@@ -139,6 +139,7 @@ export async function addCanonicalTimelineEvent(input:{
   actorType?:string|null;
   actorId?:string|null;
   metadata?:Record<string,unknown>;
+  occurredAt?:string|null;
 }) {
   const admin=createAdminClient();
   const {data,error}=await admin.rpc("add_customer_timeline_event",{
@@ -157,7 +158,7 @@ export async function addCanonicalTimelineEvent(input:{
     p_actor_type:input.actorType||null,
     p_actor_id:input.actorId||null,
     p_metadata:input.metadata||{},
-    p_occurred_at:new Date().toISOString(),
+    p_occurred_at:input.occurredAt||new Date().toISOString(),
   });
   if(error) throw error;
   return String(data);

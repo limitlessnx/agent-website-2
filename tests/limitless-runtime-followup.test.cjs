@@ -25,6 +25,7 @@ function fixture(lead = null) {
     '@/lib/ai/maia-estate-context': { resolveNamedVerifiedPropertyId: async () => null },
     '@/lib/real-estate-access': {},
     '@/lib/real-estate-inspections': {},
+    '@/lib/canonical-customer': {},
     '@/lib/ai/maia-property-tools': { maiaPropertyTools: () => [] },
     '@/lib/ai/maia-hotel-tools': { maiaHotelTools: () => [] },
     '@/lib/hotel-communication-policy': { isHotelOrganization: () => false },
