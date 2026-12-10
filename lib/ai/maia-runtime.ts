@@ -26,11 +26,13 @@ export type MaiaRuntimeInput = {
   correlationId?: string;
   operationId?: string;
   autonomous?: boolean;
+  // Internal only: the dedicated Meta worker supplies the persisted ingress ID.
+  verifiedMetaLeadIngressId?: string;
 };
 
 type Model = { id: string; provider: string; model_key: string; display_name: string; capabilities: Record<string, unknown> };
 type RuntimeProfile = { enabled: boolean; autonomy_mode: "supervised" | "autonomous"; max_steps: number; model_strategy: "best_available" | "fastest" | "reasoning" | "balanced"; memory_enabled: boolean; tool_policy: Record<string, unknown> };
-type ToolContext = { customerMessage?: string; organizationId: string; agentId: string; sessionId: string; externalConversationId?: string; customerId?: string; conversationId?: string; correlationId?: string };
+type ToolContext = { customerMessage?: string; organizationId: string; agentId: string; sessionId: string; externalConversationId?: string; customerId?: string; conversationId?: string; correlationId?: string; verifiedMetaLeadIngressId?: string };
 type ToolDefinition = { name: string; description: string; parameters: Record<string, unknown>; execute: (input: Record<string, unknown>, ctx: ToolContext) => Promise<unknown> };
 type CustomerRecord = { id: string; full_name: string | null; email: string | null; phone: string | null };
 type MaiaToolCall = { id: string; function?: { name?: unknown; arguments?: unknown } };
@@ -383,8 +385,6 @@ function toolSet(): ToolDefinition[] {
         const phone = text(input.phone).slice(0, 80) || null;
         if (ctx.organizationId === "b15f21b4-5697-4d21-9421-8a34eae3476d") {
           if (!phone) throw new Error("A phone number is required to save a Limitless Realty lead.");
-          const existing = await admin.from("leads").select("id").eq("organization_id", ctx.organizationId).eq("phone", phone).maybeSingle();
-          if (existing.error) throw existing.error;
           const payload = {
             organization_id: ctx.organizationId,
             name: name || "Limitless Realty prospect",
@@ -398,6 +398,26 @@ function toolSet(): ToolDefinition[] {
             notes: text(input.summary) || null,
             conversation_log: [],
           };
+          // This is forwarded by the dedicated worker, not accepted from the AI tool.
+          if (process.env.MAIA_VERIFIED_NEW_LEAD_LINKS === "1" && ctx.verifiedMetaLeadIngressId && ctx.customerId && ctx.conversationId) {
+            const verified = await admin.rpc("create_verified_maia_legacy_lead", {
+              p_organization_id: ctx.organizationId, p_agent_id: ctx.agentId,
+              p_inbound_id: ctx.verifiedMetaLeadIngressId, p_conversation_id: ctx.conversationId,
+              p_customer_id: ctx.customerId, p_draft: payload,
+            });
+            if (verified.error) throw verified.error;
+            if ((verified.data?.status === "created" || verified.data?.status === "reused") && verified.data?.lead) {
+              return { source: "fluxknight_limitless_dashboard", lead: verified.data.lead };
+            }
+            // Keep qualification behavior for old records; do not silently link or create
+            // another variant of a number the atomic writer found already present.
+            if (verified.data?.status === "existing_unlinked") {
+              return { source: "fluxknight_limitless_dashboard", status: "existing_unlinked" };
+            }
+            if (verified.data?.status !== "ineligible") throw new Error("Verified Maia lead write returned an unexpected result.");
+          }
+          const existing = await admin.from("leads").select("id").eq("organization_id", ctx.organizationId).eq("phone", phone).maybeSingle();
+          if (existing.error) throw existing.error;
           const result = existing.data
             ? await admin.from("leads").update(payload).eq("id", existing.data.id).eq("organization_id", ctx.organizationId).select("id,name,phone,status,updated_at").single()
             : await admin.from("leads").insert(payload).select("id,name,phone,status,created_at").single();
@@ -561,7 +581,7 @@ export async function runMaia(input: MaiaRuntimeInput) {
     loadBusinessContext(input.organizationId),
     admin.from("organizations").select("slug,metadata").eq("id",input.organizationId).maybeSingle(),
   ]);
-  const ctx: ToolContext = { customerMessage: input.message, organizationId: input.organizationId, agentId: input.agentId, sessionId: session.id, externalConversationId: input.externalConversationId, customerId: input.customerId, conversationId: input.conversationId, correlationId: input.correlationId };
+  const ctx: ToolContext = { customerMessage: input.message, organizationId: input.organizationId, agentId: input.agentId, sessionId: session.id, externalConversationId: input.externalConversationId, customerId: input.customerId, conversationId: input.conversationId, correlationId: input.correlationId, verifiedMetaLeadIngressId: input.verifiedMetaLeadIngressId };
   if (!model) throw new Error("No usable AI model is assigned to this organization and no platform fallback model is configured.");
   await preflightChargeableFluxAi({ organizationId: input.organizationId, feature: "core_ai_support", action: "web_ai" });
   const { data: historyRows } = profile.memory_enabled
