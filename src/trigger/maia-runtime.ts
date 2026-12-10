@@ -218,7 +218,7 @@ export const maiaProcessInboundMessage = task({
       const runtimeMessage = propertyContext
         ? [effectiveMessage, "", "VERIFIED LIMITLESS REALTY PROPERTY SEARCH RESULT:", JSON.stringify(propertyContext), "", "Use the verified property result when answering. Never invent availability, pricing, title, documentation or property media. If the customer asks about a named property, use the exact verified catalog match.", "For a clear property enquiry or buying intent, preserve the property context for follow-up scheduling."].join("\n")
         : effectiveMessage;
-      const result = await runMaia({ organizationId: payload.organizationId, agentId: payload.agentId, message: runtimeMessage, channel: payload.channel, externalConversationId: payload.externalConversationId, customerId: customerId || undefined, conversationId: conversationId || undefined, correlationId: eventId, autonomous: true });
+      const result = await runMaia({ organizationId: payload.organizationId, agentId: payload.agentId, message: runtimeMessage, channel: payload.channel, externalConversationId: payload.externalConversationId, customerId: customerId || undefined, conversationId: conversationId || undefined, correlationId: eventId, autonomous: true, verifiedMetaLeadIngressId: payload.channel === "whatsapp" && payload.provider === "meta_whatsapp" ? eventId : undefined });
 
       let followup: unknown = null;
       if (isLimitlessRealty && payload.channel === "whatsapp" && payload.customerPhone) {
