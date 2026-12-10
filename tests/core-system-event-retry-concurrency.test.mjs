@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import test from "node:test";
+
+const run = promisify(execFile);
+const db = process.env.CORE_SYSTEM_EVENT_TEST_DATABASE_URL;
+if (db) {
+  const url = new URL(db);
+  // Never accept an arbitrary or remote database.
+  if (url.protocol !== "postgresql:" || url.hostname !== "127.0.0.1" ||
+      url.pathname !== "/core_event_retry_test" || url.search || url.hash) {
+    throw new Error("Use the dedicated disposable localhost event retry database.");
+  }
+}
+const read = (p) => readFileSync(new URL("../"+p, import.meta.url), "utf8");
+const fixture = (name) => read("scripts/audits/fixtures/system-event-retry-"+name+".sql");
+const baseline = read("supabase/migrations/20260926221916_b4_enforce_system_event_contracts.sql");
+const index = read("supabase/migrations/20260926201344_b1_system_event_orchestration_foundation.sql")
+  .match(/create unique index if not exists domain_events_org_idempotency_uidx[\s\S]*?;/)?.[0];
+assert.ok(index, "Use the exact existing partial index from the repository");
+
+const sql = async (q, app = "core-event-fixture-observer") => (await run("psql",
+  [db, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", q],
+  { env: { ...process.env, PGAPPNAME: app }, timeout: 20000, maxBuffer: 1024*1024 })).stdout.trim();
+const A = "00000000-0000-4000-8000-000000000001";
+const B = "00000000-0000-4000-8000-000000000002";
+const SA = "00000000-0000-4000-8000-000000000003";
+const SB = "00000000-0000-4000-8000-000000000004";
+const literal = (s) => s === null ? "null" : "'" + s.replaceAll("'", "''") + "'";
+const call = (org,source,key,type="lead.created") =>
+  "select public.publish_system_event(" + [org,source,type,"{}"].map(literal).join(",") +
+  ",p_idempotency_key=>" + literal(key) + ");";
+const uuid = (s) => s.split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l));
+
+async function awaitActivity(app, waitEvent) {
+  for (let i=0;i<45;i++) {
+    const probe = await sql("select exists(select from pg_stat_activity where application_name="
+      + literal(app)+" and wait_event="+literal(waitEvent)+");");
+    if (probe === "t") return;
+    await delay(70);
+  }
+  throw Error("Fixture did not observe overlapping sessions: " + app);
+}
+
+async function overlap(key, suffix) {
+  const holderApp = "core-event-holder-"+suffix;
+  const contenderApp = "core-event-contender-"+suffix;
+  const holder = sql("begin;"+call(A,SA,key)+"select pg_sleep(5);commit;", holderApp)
+    .then(value => ({value}), error => ({error}));
+  await awaitActivity(holderApp,"PgSleep");
+  const contender = sql(call(A,SA,key),contenderApp).then(value => ({value}),error => ({error}));
+  try {
+    await awaitActivity(contenderApp,"transactionid");
+    return await Promise.all([holder,contender]);
+  } finally {
+    await Promise.allSettled([holder,contender]);
+  }
+}
+
+test("independent disposable transactions verify baseline and candidate event retries", {skip:!db}, async () => {
+  assert.equal(await sql("select current_database();"), "core_event_retry_test");
+  assert.equal(await sql("select to_regclass('public.domain_events') is null;"), "t");
+  await sql(fixture("schema")+index+baseline);
+  const first = await sql(call(A,SA,"before"));
+  assert.equal(await sql(call(A,SA,"before")),first);
+  await assert.rejects(sql(call(A,SA," before ")),/duplicate key/i);
+
+  const [baseWinner,baseRetry] = await overlap("baseline-overlap","baseline");
+  assert.ok(uuid(baseWinner.value||""));
+  assert.match(baseRetry.error?.stderr||"",/duplicate key/i);
+  assert.equal(await sql("select count(*) from public.domain_events where idempotency_key='baseline-overlap';"),"1");
+
+  await sql(fixture("candidate"));
+  assert.equal(await sql(call(A,SA," before ")),first);
+  const [winner,retry] = await overlap("candidate-overlap","candidate");
+  assert.ok(uuid(winner.value||""));
+  assert.equal(uuid(retry.value||""),uuid(winner.value));
+  assert.notEqual(await sql(call(B,SB,"candidate-overlap")),uuid(winner.value));
+  assert.equal(await sql("select count(*) from public.domain_events where idempotency_key='candidate-overlap';"),"2");
+  await assert.rejects(sql(call(A,SB,"before")),/Source system is not active in organization/);
+  await assert.rejects(sql(call(A,SA,"before","appointment.booked")),/missing required payload key/);
+  assert.notEqual(await sql(call(A,SA,"   ")),await sql(call(A,SA,null)));
+  assert.equal(await sql("select has_function_privilege('anon','public.publish_system_event(uuid,uuid,text,jsonb,uuid,uuid,uuid,uuid,uuid,text,text)','EXECUTE');"),"f");
+});
