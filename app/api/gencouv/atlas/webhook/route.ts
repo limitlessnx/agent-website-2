@@ -10,12 +10,26 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 export async function POST(request: Request) {
  const secret=process.env.GENCOUV_ATLAS_WEBHOOK_SECRET, token=process.env.GENCOUV_ATLAS_BOT_TOKEN;
- if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true") return Response.json({error:"Atlas disabled"},{status:503});
+ const mode=process.env.GENCOUV_ATLAS_MODE;
+ if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true"||(mode!=="pilot"&&mode!=="live")) return Response.json({error:"Atlas disabled"},{status:503});
  const a=Buffer.from(secret),b=Buffer.from(request.headers.get("x-telegram-bot-api-secret-token")||"");
  if(a.length!==b.length||!timingSafeEqual(a,b)) return Response.json({error:"Unauthorized"},{status:401});
  try {
   const body=await request.text(); if(body.length>100000) return Response.json({error:"Payload too large"},{status:413});
   const incoming=JSON.parse(body);
+  if(mode==="pilot"){
+   const ids=(process.env.GENCOUV_ATLAS_PILOT_CHAT_IDS||"").split(",").map(id=>id.trim());
+   if(ids.length>5||ids.some(id=>!(/^[1-9]\d{0,15}$/.test(id))||!Number.isSafeInteger(Number(id)))) return Response.json({ignored:true});
+   const update=parseUpdate(incoming);
+   if(!update||!ids.includes(String(update.chatId))) return Response.json({ignored:true});
+   // Telegram can execute one Bot API method in the authenticated webhook reply.
+   // Pilot never writes subscriber/consent state, calls AI, or touches delivery queues.
+   const answer=reply(update.input);
+   const keyboard=answer.buttons.map(row=>row.filter(button=>"callback_data" in button)).filter(row=>row.length);
+   return Response.json({method:"sendMessage",chat_id:update.chatId,
+    text:"[Private Atlas pilot · no changes saved]\n\n"+answer.text,
+    reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}});
+  }
   const community=process.env.GENCOUV_ATLAS_COMMUNITY_CHAT_ID || "";
   if (/^-?[1-9][0-9]{0,15}$/.test(community) && Number.isSafeInteger(Number(community))) {
    const membership=parseMembershipUpdate(incoming,Number(community));

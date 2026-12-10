@@ -24,3 +24,7 @@ Editable onboarding additions are disabled unless `GENCOUV_ATLAS_EDITABLE_GUIDES
 
 ## Rollback
 Set the Atlas feature flags to false in Vercel and Trigger.dev and redeploy the affected services. Disable or delete the Telegram webhook if necessary using the bot's authenticated API. Leave migrations and queues intact for investigation; do not replay `uncertain` deliveries without checking the actual outcome. Verify unrelated systems after any rollback.
+
+## Private transport pilot (not the production launch)
+Atlas also requires an explicit `GENCOUV_ATLAS_MODE`: leave disabled with no mode, or set `pilot` for a private transport check. Use `GENCOUV_ATLAS_PILOT_CHAT_IDS` with 1–5 comma-separated numeric Telegram user IDs for authorized private testers. Supply those IDs privately; never use a username as a substitute. Only allowlisted direct chats are answered. The pilot uses deterministic menus over Telegram's authenticated webhook response; it strips external buttons and does not invoke AI, save progress or consent, drain delivery queues, or contact other users. It is not proof that a live follow-up or report was delivered. A tester must confirm they received the reply in Telegram.
+The Vercel cron and Trigger worker require explicit `live` mode, not just the enable flag. Do not set live mode until database migrations, the worker, the controlled persistence and admin journey, and the broker instructions have been verified. Keep broadcast and follow-up flags independently disabled until their consent and approval paths are verified.

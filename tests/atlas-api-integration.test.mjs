@@ -8,10 +8,10 @@ import * as broadcastInput from '../lib/atlas/broadcast-input.mjs';
 const require=createRequire(import.meta.url),load=require('./helpers/load-typescript.cjs');
 
 test('webhook customer journey persists attribution, consent and reported milestones without duplicate delivery',async()=>{
- const keys=['GENCOUV_ATLAS_ENABLED','GENCOUV_ATLAS_WEBHOOK_SECRET','GENCOUV_ATLAS_BOT_TOKEN','GENCOUV_ATLAS_AI_ENABLED','GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED','GENCOUV_ATLAS_COMMUNITY_CHAT_ID'];
+ const keys=['GENCOUV_ATLAS_ENABLED','GENCOUV_ATLAS_MODE','GENCOUV_ATLAS_WEBHOOK_SECRET','GENCOUV_ATLAS_BOT_TOKEN','GENCOUV_ATLAS_AI_ENABLED','GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED','GENCOUV_ATLAS_COMMUNITY_CHAT_ID'];
  const previous=keys.map(key=>process.env[key]);const db=new PGlite(),messages=[];
  try {
-  Object.assign(process.env,{GENCOUV_ATLAS_ENABLED:'true',GENCOUV_ATLAS_WEBHOOK_SECRET:'synthetic-secret',GENCOUV_ATLAS_BOT_TOKEN:'synthetic-token',GENCOUV_ATLAS_AI_ENABLED:'false',GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED:'false',GENCOUV_ATLAS_COMMUNITY_CHAT_ID:''});
+  Object.assign(process.env,{GENCOUV_ATLAS_ENABLED:'true',GENCOUV_ATLAS_MODE:'live',GENCOUV_ATLAS_WEBHOOK_SECRET:'synthetic-secret',GENCOUV_ATLAS_BOT_TOKEN:'synthetic-token',GENCOUV_ATLAS_AI_ENABLED:'false',GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED:'false',GENCOUV_ATLAS_COMMUNITY_CHAT_ID:''});
   await db.exec('create role anon;create role authenticated;create role service_role;');
   for(const file of ['20261210181057_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql'])await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   const supabaseRest=async(url,options)=>{

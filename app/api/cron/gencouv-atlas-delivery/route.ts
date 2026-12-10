@@ -9,7 +9,7 @@ export const runtime="nodejs";
 export const maxDuration=60;
 export async function GET(request:Request) {
  const secret=process.env.GENCOUV_ATLAS_WORKER_SECRET,token=process.env.GENCOUV_ATLAS_BOT_TOKEN;
- if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true") return Response.json({error:"Disabled"},{status:503});
+ if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true"||process.env.GENCOUV_ATLAS_MODE!=="live") return Response.json({error:"Disabled"},{status:503});
  const a=Buffer.from("Bearer "+secret),b=Buffer.from(request.headers.get("authorization")||"");
  if(a.length!==b.length||!timingSafeEqual(a,b)) return Response.json({error:"Unauthorized"},{status:401});
  try {
