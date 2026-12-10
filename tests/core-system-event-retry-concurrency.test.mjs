@@ -239,3 +239,49 @@ test("exact inspection transition, canonical link and audit roll back together",
   assert.equal(await sql("select metadata->>'actor_id' from public.audit_logs;"),"fixture-owner");
   assert.equal(await sql("select canonical_appointment_id is null from public.real_estate_inspections;"),"t");
 });
+
+test("fenced refresh cannot overwrite an approved connection replaced during refresh", {skip:!db}, async () => {
+  const binding=read("supabase/migrations/20260726115230_secure_integration_credentials.sql");
+  const bindingSetup=binding.slice(0,binding.indexOf("create or replace function public.disconnect_organization_integration"));
+  assert.ok(bindingSetup.includes("create or replace function public.upsert_integration_credentials"));
+  const refresh=read("supabase/migrations/20260927113512_f2_persist_google_calendar_token_refresh.sql");
+  const ia="00000000-0000-4000-8000-000000000015", ib="00000000-0000-4000-8000-000000000016";
+  const old="00000000-0000-4000-8000-000000000017", current="00000000-0000-4000-8000-000000000018";
+  const put=(id,generation,subject,token)=>`select public.upsert_integration_credentials(${literal(id)},${literal(JSON.stringify({
+    connection_generation:generation,verified_provider_subject:subject,access_token:token,
+  }))},'{"calendar_selection_pending":false}');update public.organization_integrations set status='connected' where id=${literal(id)};`;
+  const get=(org,id,generation,subject)=>"select coalesce(calendar_fence_fixture.bound_credentials("
+    +[org,id,generation,subject].map(literal).join(",")+",false)->>'access_token','held');";
+  const renew=(org,id,generation,subject,token)=>"select calendar_fence_fixture.refresh_bound("
+    +[org,id,generation,subject,token,"2026-12-11T10:00:00Z"].map(literal).join(",")+");";
+  await sql(read("scripts/audits/fixtures/google-calendar-credential-prerequisites.sql")+bindingSetup+refresh
+    +read("scripts/audits/fixtures/google-calendar-credential-fence.sql")
+    +"insert into public.organization_integrations(id,organization_id,provider,status) values ("
+    +[ia,A,"google_calendar","configured"].map(literal)+"),("+[ib,B,"google_calendar","configured"].map(literal)+");");
+  assert.equal(await sql("select has_function_privilege('authenticated','calendar_fence_fixture.refresh_bound(uuid,uuid,uuid,text,text,timestamptz)','execute');"),"f");
+  await sql(put(ia,old,null,"legacy"));
+  assert.equal(await sql(get(A,ia,old,"subject-a")),"held");
+  await sql(put(ia,old,"subject-a","old")+put(ib,old,"subject-a","tenant-b"));
+  assert.equal(await sql(get(A,ia,old,"subject-a")),"old");
+  assert.equal(await sql(get(A,ib,old,"subject-a")),"held");
+  assert.equal(await sql(renew(A,ia,old,"wrong","must-not-write")),"f");
+  assert.equal(await sql(renew(A,ia,old,"subject-a","refreshed")),"t");
+  assert.equal(await sql(get(A,ia,old,"subject-a")),"refreshed");
+  const sealedId="select secret_id from public.integration_secret_bindings where integration_id="+literal(ia)+";";
+  const previousVaultId=await sql(sealedId);
+  const reconnect=sql("begin;"+put(ia,current,"subject-b","replacement")+"select pg_sleep(5);commit;","calendar-reconnect-holder");
+  try {
+    await awaitActivity("calendar-reconnect-holder","PgSleep");
+    const stale=sql(renew(A,ia,old,"subject-a","stale-must-not-write"),"calendar-old-refresh");
+    try {
+      await awaitActivity("calendar-old-refresh","transactionid");
+      await reconnect;
+      assert.equal(await stale,"f");
+    } finally { await Promise.allSettled([stale]); }
+  } finally { await Promise.allSettled([reconnect]); }
+  assert.equal(await sql(sealedId),previousVaultId,"the existing upsert reuses the Vault ID");
+  assert.equal(await sql(get(A,ia,old,"subject-a")),"held");
+  assert.equal(await sql(get(A,ia,current,"subject-a")),"held");
+  assert.equal(await sql(get(A,ia,current,"subject-b")),"replacement");
+  assert.equal(await sql(get(B,ib,old,"subject-a")),"tenant-b");
+});
