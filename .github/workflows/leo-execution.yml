@@ -56,7 +56,7 @@ jobs:
       - name: Verify read-only legacy lead reconciliation
         run: node --test tests/core-legacy-lead-reconciliation.test.mjs tests/core-maia-forward-identity.test.mjs
       - name: Verify offline event contract shadow
-        run: node --test tests/leo-core-lead-created-shadow.test.mjs
+        run: node --test tests/leo-core-lead-created-shadow.test.mjs tests/leo-core-inspection-booking-recovery-shadow.test.mjs
       - name: Support regressions
         run: npm run test:support
       - name: Maia regressions
