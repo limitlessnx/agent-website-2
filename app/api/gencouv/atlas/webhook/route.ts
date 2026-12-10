@@ -2,6 +2,10 @@ import { timingSafeEqual } from "node:crypto";
 import { supabaseRest } from "@/lib/supabase-server-rest";
 import { parseUpdate, reply } from "@/lib/atlas/conversation.mjs";
 import { deliverAtlas } from "@/lib/atlas/delivery";
+import { handleAtlasBroadcastUpdate } from "@/lib/atlas/broadcast-input";
+import { parseMembershipUpdate } from "@/lib/atlas/membership.mjs";
+import { classifyAtlasQuestion } from "@/lib/atlas/ai-routing";
+import { validateAtlasGuide, guideSteps } from "@/lib/atlas/guide-validation.mjs";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
  const secret=process.env.GENCOUV_ATLAS_WEBHOOK_SECRET, token=process.env.GENCOUV_ATLAS_BOT_TOKEN;
@@ -10,10 +14,36 @@ export async function POST(request: Request) {
  if(a.length!==b.length||!timingSafeEqual(a,b)) return Response.json({error:"Unauthorized"},{status:401});
  try {
   const body=await request.text(); if(body.length>100000) return Response.json({error:"Payload too large"},{status:413});
-  const update=parseUpdate(JSON.parse(body)); if(!update) return Response.json({ignored:true});
-  const response=reply(update.input);
-  const changes=response.changes as {consent?:boolean;interest?:string;stage?:string};
-  await supabaseRest("rpc/gencouv_atlas_enqueue",{method:"POST",body:JSON.stringify({p_chat_id:update.chatId,p_name:update.name,p_source:update.source,p_update_id:update.updateId,p_consent:changes.consent??null,p_interest:changes.interest??null,p_stage:changes.stage??null,p_payload:{chat_id:update.chatId,text:response.text,reply_markup:{inline_keyboard:response.buttons}}})});
+  const incoming=JSON.parse(body);
+  const community=process.env.GENCOUV_ATLAS_COMMUNITY_CHAT_ID || "";
+  if (/^-?[1-9][0-9]{0,15}$/.test(community) && Number.isSafeInteger(Number(community))) {
+   const membership=parseMembershipUpdate(incoming,Number(community));
+   if(membership) {
+    await supabaseRest("rpc/gencouv_atlas_record_membership",{method:"POST",body:JSON.stringify({p_chat_id:membership.chatId,p_update_id:membership.updateId,p_is_member:membership.isMember,p_did_join:membership.didJoin})});
+    return Response.json({success:true});
+   }
+  }
+  if(await handleAtlasBroadcastUpdate(incoming,token)) return Response.json({success:true});
+  const update=parseUpdate(incoming); if(!update) return Response.json({ignored:true});
+  const memory = update.input === "start" || update.input === "/menu"
+   ? (await supabaseRest<{stage:string}[]>("gencouv_atlas_subscribers?select=stage&chat_id=eq."+update.chatId+"&limit=1"))[0] ?? null
+   : null;
+  let response=reply(update.input,memory);
+  if(response.needsAi && !update.callbackId) {
+   const intent=await classifyAtlasQuestion(update.input,update.updateId,update.chatId);
+   if(intent) response={...reply(intent),changes:{}};
+  }
+  if(process.env.GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED==="true" && guideSteps.includes(update.input)) {
+   const guide=(await supabaseRest<{instruction:string;media_url:string|null}[]>("gencouv_atlas_guides?select=instruction,media_url&step=eq."+encodeURIComponent(update.input)+"&limit=1").catch(()=>[]))[0];
+   const media=guide?.media_url || "";
+   if(guide && validateAtlasGuide(update.input,guide.instruction,media)) {
+    response={...response,text:response.text+(guide.instruction?"\n\n"+guide.instruction:"")+"\n\nNever send passwords, one-time codes or identity documents through Telegram.",buttons:media?[[{text:"Official instructional media",url:media}],...response.buttons]:response.buttons};
+   }
+  }
+  const changes=response.changes as {consent?:boolean;interest?:string;stage?:string;event?:string;preference?:string};
+  const actions=new Set(["start","strategies","nexus","ironclad","onboarding","register","account","funding","connect","connected","subscribe","unsubscribe","preferences","pref_standard","pref_performance","performance","support","request_bot","request_mentorship"]);
+  const action=changes.consent===false?"unsubscribe":changes.preference==="performance_only"?"pref_performance":actions.has(update.input)?update.input:"question";
+  await supabaseRest("rpc/gencouv_atlas_enqueue",{method:"POST",body:JSON.stringify({p_chat_id:update.chatId,p_name:update.name,p_source:update.source,p_update_id:update.updateId,p_consent:changes.consent??null,p_interest:changes.interest??null,p_stage:changes.stage??null,p_event:changes.event??null,p_username:update.username,p_action:action,p_preference:changes.preference??null,p_payload:{chat_id:update.chatId,text:response.text,reply_markup:{inline_keyboard:response.buttons}}})});
   if(update.callbackId) await fetch("https://api.telegram.org/bot"+token+"/answerCallbackQuery",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({callback_query_id:update.callbackId}),signal:AbortSignal.timeout(3000)}).catch(()=>{});
   await deliverAtlas(token,update.updateId);
   return Response.json({success:true});

@@ -1,5 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { deliverAtlas } from "@/lib/atlas/delivery";
+import { deliverAtlasAdminNotification } from "@/lib/atlas/admin-delivery";
+import { deliverAtlasFollowup } from "@/lib/atlas/followup-delivery";
+import { deliverAtlasReportPreview, deliverAtlasBroadcast, deliverAtlasBroadcastSummary } from "@/lib/atlas/broadcast-delivery";
+import { deliverAtlasAlert } from "@/lib/atlas/alert-delivery";
 import { supabaseRest } from "@/lib/supabase-server-rest";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -9,8 +13,36 @@ export async function GET(request:Request) {
  const a=Buffer.from("Bearer "+secret),b=Buffer.from(request.headers.get("authorization")||"");
  if(a.length!==b.length||!timingSafeEqual(a,b)) return Response.json({error:"Unauthorized"},{status:401});
  try {
+  const deadline=Date.now()+35000;
+  await supabaseRest("gencouv_atlas_operational_alerts?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
+  await supabaseRest("rpc/gencouv_atlas_collect_alerts",{method:"POST",body:"{}"});
   await supabaseRest("gencouv_atlas_outbox?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
-  let count=0; while(count<4&&await deliverAtlas(token)) count++;
-  return Response.json({processed:count});
+  await supabaseRest("gencouv_atlas_admin_notifications?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
+  let count=0; if(await deliverAtlas(token)) count++;
+  let notifications=0; const adminId=process.env.GENCOUV_ATLAS_ADMIN_CHAT_ID || "";
+  if(Date.now()<deadline && await deliverAtlasAdminNotification(token,adminId)) notifications++;
+  let alerts=0;if(Date.now()<deadline && await deliverAtlasAlert(token,adminId))alerts++;
+  let followups=0;
+  if(process.env.GENCOUV_ATLAS_FOLLOWUPS_ENABLED==="true") {
+   await supabaseRest("gencouv_atlas_followups?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
+   await supabaseRest("rpc/gencouv_atlas_reconcile_followups",{method:"POST",body:"{}"});
+   await supabaseRest("rpc/gencouv_atlas_schedule_followups",{method:"POST",body:"{}"});
+   if(Date.now()<deadline && await deliverAtlasFollowup(token)) followups++;
+  }
+  let previews=0,broadcasts=0,summaries=0;
+  if(process.env.GENCOUV_ATLAS_BROADCASTS_ENABLED==="true") {
+   await supabaseRest("gencouv_atlas_reports?preview_state=eq.sending&preview_lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({preview_state:"uncertain"})});
+   await supabaseRest("gencouv_atlas_broadcast_deliveries?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
+   await supabaseRest("gencouv_atlas_reports?summary_state=eq.sending&summary_lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({summary_state:"uncertain"})});
+   await supabaseRest("rpc/gencouv_atlas_reconcile_broadcasts",{method:"POST",body:"{}"});
+   if(Date.now()<deadline && await deliverAtlasReportPreview(token,adminId)) previews++;
+   while(Date.now()<deadline && broadcasts<20 && await deliverAtlasBroadcast(token)) {
+    broadcasts++;
+    // Stay below Telegram's general broadcast rate while preserving worker time.
+    if(Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,100));
+   }
+   if(Date.now()<deadline && await deliverAtlasBroadcastSummary(token,adminId)) summaries++;
+  }
+  return Response.json({processed:count,notifications,alerts,followups,previews,broadcasts,summaries});
  } catch {return Response.json({error:"Delivery worker failed"},{status:503});}
 }

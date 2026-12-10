@@ -1,17 +1,24 @@
-# Atlas — acquisition milestone
+# Atlas — implementation and operations
 Isolated Gencouv module, disabled by default. No existing tenant or provider settings are changed.
 ## Configuration
-Create a Telegram bot with BotFather. Store token in GENCOUV_ATLAS_BOT_TOKEN, generate a random Telegram-compatible GENCOUV_ATLAS_WEBHOOK_SECRET, apply the dedicated migration, then enable GENCOUV_ATLAS_ENABLED=true. Register the HTTPS /api/gencouv/atlas/webhook endpoint using Telegram setWebhook with secret_token and allowed_updates ["message","callback_query"]. Do not commit credentials. Verify private chat start and opt-in/unsubscribe. Investor credentials must remain in private secret storage, never in code.
+Store the existing bot token in `GENCOUV_ATLAS_BOT_TOKEN` and a random Telegram-compatible secret in `GENCOUV_ATLAS_WEBHOOK_SECRET`. Keep all flags disabled until migrations, workers, permissions and release tests are complete. Register the HTTPS `/api/gencouv/atlas/webhook` endpoint using Telegram `setWebhook` with `secret_token` and the allowed update types below. Do not commit credentials. Investor credentials must remain in private secret storage, never in code.
 Campaign attribution: t.me/<bot>?start=tiktok_a or tiktok_b.
-## Milestone 1
-Deterministic welcome, strategy profiles, registration/funding guidance, group link, explicit consent and subscriber capture, first-touch attribution, duplicate update protection. Subscriber table is service-role only. Delivery is currently best effort; before production activation implement durable outbound retry and receipt handling, including out-of-order updates.
-## Remaining implementation
-- Confirm current broker settings and accurate onboarding screenshots; clarify exact $2,000 boundary.
-- Persist confirmed onboarding stages and community membership (bot admin access needed). Notify admin on qualified leads and human handover, with consent and minimal data.
-- Build scheduled follow-ups after 24h, day 3, day 7 and Friday, stopping on opt-out or conversion as applicable.
-- Detect only administrator-approved performance source posts; rewrite without changing figures or omitting losses, drawdowns, or risk. Send draft to numeric allowlisted admin chat for approval/edit/schedule/cancel, idempotent broadcast delivery with rate limits, retry and audit.
-- Dashboard CRM and metrics; distinguish API acceptance from actual read/delivery and confirmed joins from link clicks.
-- AI fallback using approved knowledge, no financial guarantees, no pressure, no collection of credentials or funds, route sensitive queries to @limitlessn.
-- Secondary services: bot $2,000; mentorship $500. Primary: Nexus and Ironclad copy trading.
-- Personality weights: education 30%, conversion 30%, community 30%, support 10%.
-- Before enabling live: migration and webhook test, secure admin setup, verify regulatory and broker eligibility, end-to-end delivery and security tests.
+For confirmed membership updates, configure `GENCOUV_ATLAS_COMMUNITY_CHAT_ID` as the numeric community chat ID and grant the bot the required Telegram administrator permissions. Register `chat_member` as well as `message`, `callback_query`, and `channel_post` in the webhook's `allowed_updates`. Only membership events for existing Atlas subscribers are stored. Members who joined before subscribing remain unknown until a later membership event or a separately verified lookup.
+The delivery worker requires `GENCOUV_ATLAS_WORKER_SECRET` in both Vercel and Trigger.dev. Configure `GENCOUV_ATLAS_ADMIN_CHAT_ID` as the authorized administrator's numeric private-chat ID; the administrator must have started the bot. A missing or nonnumeric ID leaves notifications queued. Administrator notifications use a separate queue; API acceptance is recorded as `sent`, not a read receipt. Timeouts and expired leases become `uncertain` and require investigation before any manual retry.
+
+Follow-ups are separately disabled unless `GENCOUV_ATLAS_FOLLOWUPS_ENABLED=true` in Vercel. They are scheduled from the latest consent or preference change and require consent immediately before delivery. Subscribers can select standard follow-ups or performance updates only without implicitly opting in. Customer-reported connections stop sales follow-ups. The queue enforces at least 24 hours between attempts authorized for a subscriber; an ambiguous outcome reserves that window.
+
+Broadcasts are separately disabled unless `GENCOUV_ATLAS_BROADCASTS_ENABLED=true`. Set `GENCOUV_ATLAS_REPORT_SOURCE_CHAT_ID` to the numeric authorized channel or group ID; the bot must be permitted to receive its posts. Eligible posts begin with `#atlas_performance` and can also be submitted by the authorized administrator in a private bot chat. Single photos and videos are supported; albums, other media, and oversized reports are not captured. Original text is preserved, and versions require a new preview and approval. Edit commands add a short note without changing figures. Approve, regenerate, schedule and cancel require the configured numeric administrator identity. A summary distinguishes Telegram API acceptance from reads; tracked clicks and confirmed community joins are not yet available. Friday updates are not automatically selected or scheduled.
+
+Optional AI intent routing is separately disabled unless `GENCOUV_ATLAS_AI_ENABLED=true`. It uses the existing Gencouv organization model and OpenAI key, with an Atlas daily cap of `GENCOUV_ATLAS_AI_DAILY_LIMIT` (default 100, maximum 500) and a maximum of five requests per subscriber per UTC day. It selects from approved answer categories only; model output cannot write state or produce customer-facing claims. A conservative filter blocks URLs and common secret patterns before provider calls; it cannot identify every possible secret. This is not yet a free-form conversational AI implementation. Usage counts and token totals are displayed in the Atlas dashboard.
+
+Editable onboarding additions are disabled unless `GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED=true`. Administrators can save text and links to approved official domains; no screenshots are supplied by default. The validation filter is a guardrail, not a substitute for administrator review. Atlas appends its fixed credential-safety reminder when it uses an edited guide.
+## Remaining release work
+- Verify the current authenticated broker interface, copy settings, account eligibility and any approved instructional media; public documentation alone is insufficient.
+- Complete free-form AI conversation, guide version history and approval, verified conversions and full handover assignment. The current AI path only classifies into approved answers.
+- Add automatic Friday report selection, tracked clicks, broadcast-attributed joins and support for media albums and longer reports.
+- Validate all production migrations, the deployed worker, the numeric administrator and community permissions, and a complete real test-account journey. Do not send test broadcasts to real subscribers.
+- Monitor failed and uncertain queues. `sent` means Telegram API acceptance only. Do not blindly retry an uncertain delivery.
+
+## Rollback
+Set the Atlas feature flags to false in Vercel and Trigger.dev and redeploy the affected services. Disable or delete the Telegram webhook if necessary using the bot's authenticated API. Leave migrations and queues intact for investigation; do not replay `uncertain` deliveries without checking the actual outcome. Verify unrelated systems after any rollback.
