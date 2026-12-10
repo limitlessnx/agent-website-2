@@ -25,6 +25,8 @@ on:
       - 'src/trigger/leo-crm-followup.ts'
       - 'supabase/migrations/*leo_crm*'
       - 'tests/leo-*'
+      - 'tests/core-legacy-lead-reconciliation.test.mjs'
+      - 'scripts/audits/legacy-lead-reconciliation.sql'
       - 'package.json'
       - '.github/workflows/leo-execution.yml'
   workflow_dispatch:
@@ -49,6 +51,8 @@ jobs:
           node --test --test-name-pattern='dedicated Maia trace|installment reminder trace' tests/flux-ai-operation.test.cjs
       - name: Verify communication usage observations
         run: node --test --test-concurrency=1 tests/verified-communication-usage.test.cjs tests/gencouv-marketing-runtime.test.cjs tests/maia-whatsapp-calling.test.mjs tests/legacy-whatsapp-receipts.test.cjs tests/maia-elevenlabs-pilot-routing.test.mjs
+      - name: Verify read-only legacy lead reconciliation
+        run: node --test tests/core-legacy-lead-reconciliation.test.mjs
       - name: Support regressions
         run: npm run test:support
       - name: Maia regressions
