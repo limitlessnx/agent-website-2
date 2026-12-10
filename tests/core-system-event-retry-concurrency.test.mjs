@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import test, { before } from "node:test";
+import { checkGoogleInspectionConnectionGeneration } from "../lib/leo-execution/inspection-routing-proof.mjs";
 
 const run = promisify(execFile);
 const db = process.env.CORE_SYSTEM_EVENT_TEST_DATABASE_URL;
@@ -177,9 +178,16 @@ test("exact inspection transition, canonical link and audit roll back together",
     + "insert into public.properties values ("+[A,PA,"active"].map(literal)+"),("+[B,PB,"active"].map(literal)+");"
     + "insert into public.crm_customers values ("+[CA,A].map(literal)+");"
     + "insert into public.real_estate_inspections(id,organization_id,customer_id) values ("+[R,A,CA].map(literal)+");");
-  const call = (org=A,source=SA,property=PA,actor="fixture-owner") =>
+  const fixtureBinding = {
+    version:1, organizationId:A, sourceSystemId:SA, resourceId:SA,
+    provider:"google_calendar", integrationId:"test-integration", calendarId:"fixture-calendar",
+    resourceTimeZone:"Africa/Lagos", membershipId:null,
+    connectionSelectedAt:"2026-12-10T10:00:00.123456Z",
+    providerSubject:"synthetic-subject-a", credentialGeneration:"synthetic-generation-a",
+  };
+  const call = (org=A,source=SA,property=PA,actor="fixture-owner",binding=fixtureBinding) =>
     "select inspection_fixture.approve_audited("+[org,R,source,property,"2026-12-11T09:00:00Z",
-      "2026-12-11T10:00:00Z",SA,actor].map(literal).join(",")+");";
+      "2026-12-11T10:00:00Z",SA,actor,JSON.stringify(binding)].map(literal).join(",")+");";
   const counts = () => sql("select (select count(*) from public.domain_events where correlation_id="+literal(R)
     +") || ':' || (select count(*) from public.audit_logs) || ':' || (select status from public.real_estate_inspections);");
   await assert.rejects(sql(call(B,SB,PB)),/active real-estate organization/);
@@ -193,6 +201,39 @@ test("exact inspection transition, canonical link and audit roll back together",
   const eventId = await sql(call());
   assert.ok(uuid(eventId));
   assert.equal(await sql(call()),eventId);
+  assert.equal(await counts(),"1:1:booking_pending");
+  await assert.rejects(sql(call(A,SA,PA,"fixture-owner",{...fixtureBinding,credentialGeneration:"reconnected"})),
+    /does not match approved operation/);
+
+  // Composition only: consume the commit's exact event using independent rows
+  // and synthetic credential evidence. No credential retrieval, send or booking.
+  const approved = JSON.parse(await sql("select (payload->'approvedBinding')::text from public.domain_events where organization_id="+literal(A)+" and id="+literal(eventId)+";"));
+  assert.deepEqual(approved,fixtureBinding);
+  const integration={organization_id:A,id:"test-integration",provider:"google_calendar",
+    status:"connected",configuration:{calendar_selection_pending:false},
+    last_connected_at:"2026-12-10T10:00:00.123456Z"};
+  const probe=(credential,current=integration)=>{
+    const routing=checkGoogleInspectionConnectionGeneration({
+      organizationId:A,approved,integration:current,
+      sourceSystem:{organization_id:A,id:SA,status:"active"},
+      resource:{organization_id:A,id:SA,status:"active",provider:"google_calendar",
+        integration_id:"test-integration",external_calendar_id:"fixture-calendar",
+        timezone:"Africa/Lagos",assigned_membership_id:null},
+    });
+    if (!routing.matches) return routing.reason;
+    return credential?.organizationId===A && credential.integrationId===approved.integrationId
+      && credential.providerSubject===approved.providerSubject
+      && credential.generation===approved.credentialGeneration ? "eligible_for_availability_check" : "hold";
+  };
+  const evidence={organizationId:A,integrationId:"test-integration",
+    providerSubject:"synthetic-subject-a",generation:"synthetic-generation-a"};
+  assert.equal(probe(evidence),"eligible_for_availability_check");
+  assert.equal(probe(undefined),"hold");
+  assert.equal(probe({...evidence,organizationId:B}),"hold");
+  assert.equal(probe({...evidence,integrationId:"another-integration"}),"hold");
+  assert.equal(probe({...evidence,providerSubject:"synthetic-subject-b"}),"hold");
+  assert.equal(probe({...evidence,generation:"reconnected"}),"hold");
+  assert.equal(probe(evidence,{...integration,last_connected_at:"2026-12-10T10:00:00.123457Z"}),"connection_generation_unverified");
   assert.equal(await counts(),"1:1:booking_pending");
   assert.equal(await sql("select booking_request_event_id from public.real_estate_inspections;"),eventId);
   assert.equal(await sql("select metadata->>'actor_id' from public.audit_logs;"),"fixture-owner");
