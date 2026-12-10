@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkInspectionRoutingProof as check } from "../lib/leo-execution/inspection-routing-proof.mjs";
+import { checkInspectionRoutingProof as check, checkGoogleInspectionConnectionGeneration as checkGeneration } from "../lib/leo-execution/inspection-routing-proof.mjs";
 const approved = Object.freeze({ version: 1, organizationId: "org-a", sourceSystemId: "source-a",
   resourceId: "resource-a", membershipId: "staff-a", integrationId: "integration-a",
   provider: "google_calendar", calendarId: "private-calendar-a", resourceTimeZone: "Africa/Lagos" });
@@ -37,4 +37,37 @@ test("supports explicitly unassigned shared calendars, not missing approval evid
   assert.deepEqual(run(shared),blocked("unexpected_staff"));
   assert.deepEqual(run({approved:{...approved,membershipId:undefined}}),blocked("invalid_approval"));
   assert.deepEqual(run({approved:{...approved,version:2}}),blocked("invalid_approval"));
+});
+
+const connectionSelectedAt = "2026-12-11T09:00:00.123456Z";
+const verified = {
+  organizationId:"org-a", resource, membership, sourceSystem,
+  approved:{...approved,connectionSelectedAt},
+  integration:{...integration,last_connected_at:"2026-12-11T10:00:00.123456+01:00",
+    configuration:{calendar_selection_pending:false}},
+};
+test("uses the verified selection generation without fingerprinting token refresh timestamps",()=>{
+  assert.deepEqual(checkGeneration({...verified,integration:{...verified.integration,
+    updated_at:"later",last_checked_at:"later",last_rotated_at:"later"}}),
+    {matches:true,reason:"connection_generation_matches"});
+});
+test("holds after reconnect or reselection even if IDs and account label stay the same",()=>{
+  assert.deepEqual(checkGeneration({...verified,integration:{...verified.integration,
+    last_connected_at:"2026-12-11T09:00:00.123457Z"}}),blocked("connection_generation_unverified"));
+  assert.deepEqual(checkGeneration({...verified,approved:{...verified.approved,connectionSelectedAt:undefined}}),
+    blocked("connection_generation_unverified"));
+  assert.deepEqual(checkGeneration({...verified,integration:{...verified.integration,last_connected_at:null}}),
+    blocked("connection_generation_unverified"));
+});
+test("configured, pending-selection, and legacy missing selection evidence fail closed",()=>{
+  assert.deepEqual(checkGeneration({...verified,integration:{...verified.integration,status:"configured"}}),
+    blocked("integration_unverified"));
+  for(const configuration of [{calendar_selection_pending:true},{},null])
+    assert.deepEqual(checkGeneration({...verified,integration:{...verified.integration,configuration}}),
+      blocked("calendar_selection_unverified"));
+});
+test("generation equality cannot override a mismatched or unscoped resource",()=>{
+  assert.deepEqual(checkGeneration({...verified,resource:{...resource,organization_id:"org-b"}}),blocked("resource_scope"));
+  assert.deepEqual(checkGeneration({...verified,resource:{...resource,external_calendar_id:"other"}}),
+    blocked("calendar_binding_changed"));
 });
