@@ -55,6 +55,8 @@ jobs:
         run: node --test --test-concurrency=1 tests/verified-communication-usage.test.cjs tests/gencouv-marketing-runtime.test.cjs tests/maia-whatsapp-calling.test.mjs tests/legacy-whatsapp-receipts.test.cjs tests/maia-elevenlabs-pilot-routing.test.mjs
       - name: Verify read-only legacy lead reconciliation
         run: node --test tests/core-legacy-lead-reconciliation.test.mjs tests/core-maia-forward-identity.test.mjs
+      - name: Verify offline event contract shadow
+        run: node --test tests/leo-core-lead-created-shadow.test.mjs
       - name: Support regressions
         run: npm run test:support
       - name: Maia regressions
