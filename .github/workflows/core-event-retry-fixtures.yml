@@ -1,0 +1,38 @@
+name: Core event retry fixtures
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/core-event-retry-fixtures.yml'
+      - 'scripts/audits/fixtures/system-event-retry-*.sql'
+      - 'tests/core-system-event-retry-concurrency.test.mjs'
+      - 'supabase/migrations/*system_event*.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: core_event_retry_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_fixture_only
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d core_event_retry_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify concurrent retry contracts in separate database sessions
+        env:
+          CORE_SYSTEM_EVENT_TEST_DATABASE_URL: postgresql://postgres:synthetic_fixture_only@127.0.0.1:5432/core_event_retry_test
+        run: node --test tests/core-system-event-retry-concurrency.test.mjs
