@@ -30,9 +30,9 @@ const B = "00000000-0000-4000-8000-000000000002";
 const SA = "00000000-0000-4000-8000-000000000003";
 const SB = "00000000-0000-4000-8000-000000000004";
 const literal = (s) => s === null ? "null" : "'" + s.replaceAll("'", "''") + "'";
-const call = (org,source,key,type="lead.created") =>
-  "select public.publish_system_event(" + [org,source,type,"{}"].map(literal).join(",") +
-  ",p_idempotency_key=>" + literal(key) + ");";
+const call = (org,source,key,type="lead.created",payload="{}",sourceLabel="system") =>
+  "select public.publish_system_event(" + [org,source,type,payload].map(literal).join(",") +
+  ",p_idempotency_key=>" + literal(key) + ",p_source=>" + literal(sourceLabel) + ");";
 const uuid = (s) => s.split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l));
 
 async function awaitActivity(app, waitEvent) {
@@ -45,13 +45,13 @@ async function awaitActivity(app, waitEvent) {
   throw Error("Fixture did not observe overlapping sessions: " + app);
 }
 
-async function overlap(key, suffix) {
+async function overlap(key, suffix, contenderType="lead.created") {
   const holderApp = "core-event-holder-"+suffix;
   const contenderApp = "core-event-contender-"+suffix;
   const holder = sql("begin;"+call(A,SA,key)+"select pg_sleep(5);commit;", holderApp)
     .then(value => ({value}), error => ({error}));
   await awaitActivity(holderApp,"PgSleep");
-  const contender = sql(call(A,SA,key),contenderApp).then(value => ({value}),error => ({error}));
+  const contender = sql(call(A,SA,key,contenderType),contenderApp).then(value => ({value}),error => ({error}));
   try {
     await awaitActivity(contenderApp,"transactionid");
     return await Promise.all([holder,contender]);
@@ -73,8 +73,10 @@ test("independent disposable transactions verify baseline and candidate event re
   assert.match(baseRetry.error?.stderr||"",/duplicate key/i);
   assert.equal(await sql("select count(*) from public.domain_events where idempotency_key='baseline-overlap';"),"1");
 
+  await sql("insert into public.system_event_contracts(event_type,required_payload_keys) values ('lead.qualified','{}');");
   await sql(fixture("candidate"));
   assert.equal(await sql(call(A,SA," before ")),first);
+  assert.equal(await sql(call(A,SA,"before","lead.qualified")),first, "C2 fixture alone cannot distinguish two valid operations");
   const [winner,retry] = await overlap("candidate-overlap","candidate");
   assert.ok(uuid(winner.value||""));
   assert.equal(uuid(retry.value||""),uuid(winner.value));
@@ -84,4 +86,19 @@ test("independent disposable transactions verify baseline and candidate event re
   await assert.rejects(sql(call(A,SA,"before","appointment.booked")),/missing required payload key/);
   assert.notEqual(await sql(call(A,SA,"   ")),await sql(call(A,SA,null)));
   assert.equal(await sql("select has_function_privilege('anon','public.publish_system_event(uuid,uuid,text,jsonb,uuid,uuid,uuid,uuid,uuid,text,text)','EXECUTE');"),"f");
+  await sql(fixture("identity"));
+  assert.equal(await sql(call(A,SA," before ")),first);
+  await assert.rejects(sql(call(A,SA,"before","lead.qualified")),/does not match original operation/);
+  await assert.rejects(sql(call(A,SA,"before","lead.created",'{"leadId":"changed"}')),/does not match original operation/);
+  await assert.rejects(sql(call(A,SA,"before","lead.created","{}","other-agent")),/does not match original operation/);
+  await assert.rejects(sql(call(A,SB,"before")),/Source system is not active in organization/);
+  const [sameWinner,sameRetry] = await overlap("identity-exact","identity-exact");
+  assert.ok(uuid(sameWinner.value||""));
+  assert.equal(uuid(sameRetry.value||""),uuid(sameWinner.value));
+  const [differentWinner,differentRetry] = await overlap("identity-distinct","identity-distinct","lead.qualified");
+  assert.ok(uuid(differentWinner.value||""));
+  assert.match(differentRetry.error?.stderr||"",/does not match original operation/);
+  assert.equal(await sql("select event_type from public.domain_events where idempotency_key='identity-distinct';"),"lead.created");
+  assert.notEqual(await sql(call(B,SB,"identity-distinct","lead.qualified")),uuid(differentWinner.value));
+
 });
