@@ -150,3 +150,51 @@ test("disposable inspection approval commits a request and its event together", 
     } finally { await Promise.allSettled([contender]); }
   } finally { await Promise.allSettled([holder]); }
 });
+
+test("exact inspection transition, canonical link and audit roll back together", {skip:!db}, async () => {
+  const raw = read("supabase/migrations/20261025210604_20261024141300_real_estate_inspections.sql");
+  const audited = read("supabase/migrations/20261025211249_20261024141800_real_estate_atomic_audit.sql");
+  const extract = (source, name) => {
+    const match = source.match(new RegExp("create or replace function public\\."+name+"\\([\\s\\S]*?\\$\\$;"));
+    assert.ok(match, name+" must use the exact repository SQL");
+    return match[0];
+  };
+  const inspectionDDL = raw.match(/create table public\.real_estate_inspections \([\s\S]*?\n\);/)?.[0];
+  assert.ok(inspectionDDL);
+  const R = "00000000-0000-4000-8000-000000000010";
+  const CA = "00000000-0000-4000-8000-000000000011";
+  const PA = "00000000-0000-4000-8000-000000000012";
+  const PB = "00000000-0000-4000-8000-000000000013";
+  const setup = fixture("identity") + read("scripts/audits/fixtures/inspection-audited-prerequisites.sql")
+    + inspectionDDL
+    + extract(raw,"transition_real_estate_inspection")
+    + extract(audited,"assert_real_estate_mutation_scope")
+    + extract(audited,"transition_real_estate_inspection_with_audit")
+    + read("scripts/audits/fixtures/inspection-audited-atomicity.sql");
+  await sql(setup
+    + "insert into public.organizations values ("+literal(A)+",'example-a','active','{\"industry\":\"real estate\"}'),("
+    + literal(B)+",'example-b','active','{\"industry\":\"hospitality\"}');"
+    + "insert into public.properties values ("+[A,PA,"active"].map(literal)+"),("+[B,PB,"active"].map(literal)+");"
+    + "insert into public.crm_customers values ("+[CA,A].map(literal)+");"
+    + "insert into public.real_estate_inspections(id,organization_id,customer_id) values ("+[R,A,CA].map(literal)+");");
+  const call = (org=A,source=SA,property=PA,actor="fixture-owner") =>
+    "select inspection_fixture.approve_audited("+[org,R,source,property,"2026-12-11T09:00:00Z",
+      "2026-12-11T10:00:00Z",SA,actor].map(literal).join(",")+");";
+  const counts = () => sql("select (select count(*) from public.domain_events where correlation_id="+literal(R)
+    +") || ':' || (select count(*) from public.audit_logs) || ':' || (select status from public.real_estate_inspections);");
+  await assert.rejects(sql(call(B,SB,PB)),/active real-estate organization/);
+  await assert.rejects(sql(call(A,SA,PA,"")),/Authenticated audit actor/);
+  await assert.rejects(sql(call(A,SA,PB)),/active verified property in organization/);
+  assert.equal(await counts(),"0:0:requested");
+  await sql("alter table public.audit_logs add constraint force_audit_failure check (false);");
+  await assert.rejects(sql(call()),/force_audit_failure/);
+  assert.equal(await counts(),"0:0:requested");
+  await sql("alter table public.audit_logs drop constraint force_audit_failure;");
+  const eventId = await sql(call());
+  assert.ok(uuid(eventId));
+  assert.equal(await sql(call()),eventId);
+  assert.equal(await counts(),"1:1:booking_pending");
+  assert.equal(await sql("select booking_request_event_id from public.real_estate_inspections;"),eventId);
+  assert.equal(await sql("select metadata->>'actor_id' from public.audit_logs;"),"fixture-owner");
+  assert.equal(await sql("select canonical_appointment_id is null from public.real_estate_inspections;"),"t");
+});

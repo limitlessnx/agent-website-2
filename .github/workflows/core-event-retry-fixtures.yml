@@ -6,6 +6,9 @@ on:
       - '.github/workflows/core-event-retry-fixtures.yml'
       - 'scripts/audits/fixtures/system-event-retry-*.sql'
       - 'scripts/audits/fixtures/inspection-booking-atomicity.sql'
+      - 'scripts/audits/fixtures/inspection-audited-*.sql'
+      - 'supabase/migrations/*real_estate_inspections.sql'
+      - 'supabase/migrations/*real_estate_atomic_audit.sql'
       - 'tests/core-system-event-retry-concurrency.test.mjs'
       - 'supabase/migrations/*system_event*.sql'
   workflow_dispatch:

@@ -1,6 +1,5 @@
 -- Disposable model only. No production tables, grants, routing or delivery changes.
 create schema inspection_fixture;
-alter table public.domain_events add unique (organization_id,id);
 create table inspection_fixture.requests (
   organization_id uuid not null, id uuid not null, customer_id uuid not null,
   status text not null default 'requested', event_id uuid,

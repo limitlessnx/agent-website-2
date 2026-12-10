@@ -13,7 +13,7 @@ create table public.domain_events(
   id uuid primary key default gen_random_uuid(), organization_id uuid not null,
   source_system_id uuid, target_system_id uuid, customer_id uuid, conversation_id uuid,
   correlation_id uuid, causation_id uuid, event_type text, source text,
-  payload jsonb, status text, idempotency_key text, metadata jsonb
+  payload jsonb, status text, idempotency_key text, metadata jsonb, unique(organization_id,id)
 );
 create function public.organization_can_use_system(uuid,uuid) returns bool language sql as 'select true';
 insert into public.system_event_contracts(event_type,required_payload_keys)
