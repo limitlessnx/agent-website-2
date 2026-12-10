@@ -2,7 +2,7 @@
 -- This variant uses the exact repository inspection FK and audited transition.
 create function inspection_fixture.approve_audited(
   org uuid, request_id uuid, source_id uuid, property_id_input uuid,
-  start_at timestamptz, end_at timestamptz, resource_id uuid, actor text
+  start_at timestamptz, end_at timestamptz, resource_id uuid, actor text, approved_binding jsonb
 ) returns uuid language plpgsql security invoker set search_path='' as $$
 declare
   r public.real_estate_inspections;
@@ -19,11 +19,19 @@ begin
       or end_at is null or end_at<=start_at or resource_id is null then
     raise exception 'Validated subject, slot and resource required';
   end if;
+  if approved_binding is null or approved_binding->>'organizationId' is distinct from org::text
+      or approved_binding->>'resourceId' is distinct from resource_id::text
+      or approved_binding->>'sourceSystemId' is distinct from source_id::text
+      or coalesce(approved_binding->>'integrationId','')=''
+      or coalesce(approved_binding->>'credentialGeneration','')=''
+      or coalesce(approved_binding->>'providerSubject','')='' then
+    raise exception 'Trusted approved connection binding required';
+  end if;
   envelope := jsonb_build_object('inspectionId',request_id,'propertyId',property_id_input,
     'customerId',r.customer_id,'timezone',r.timezone,
     'requestedStart',to_char(start_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
     'requestedEnd',to_char(end_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-    'calendarResourceId',resource_id,'sourceIntent','real_estate_inspection');
+    'calendarResourceId',resource_id,'approvedBinding',approved_binding,'sourceIntent','real_estate_inspection');
   if r.status='booking_pending' and r.booking_request_event_id is not null then
     perform 1 from public.domain_events where organization_id=org and id=r.booking_request_event_id
       and idempotency_key=event_key and event_type='appointment.requested' and source='real_estate_inspection'
