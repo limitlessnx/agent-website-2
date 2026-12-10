@@ -1,6 +1,7 @@
 import { operationMeteringMetadata } from "@/lib/runtime/operation-metering";
 import { withFluxAiOperation } from "@/lib/flux-ai-operation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { addCanonicalTimelineEvent } from "@/lib/canonical-customer";
 import { maiaEstateTools } from "@/lib/ai/maia-estate-tools";
 import { resolveNamedVerifiedPropertyId } from "@/lib/ai/maia-estate-context";
 import { isRealEstateOrganization } from "@/lib/real-estate-access";
@@ -266,7 +267,7 @@ function toolSet(): ToolDefinition[] {
         if (!ctx.customerId || !ctx.conversationId) throw new Error("An active tenant conversation is required.");
         // The WhatsApp worker already resolves the sender and attaches the canonical
         // CRM customer. Never let model-generated lead IDs or retyped contact details select a different record.
-        const { data: conversation, error: conversationError } = await admin.from("crm_conversations").select("id")
+        const { data: conversation, error: conversationError } = await admin.from("crm_conversations").select("id,channel")
           .eq("organization_id", ctx.organizationId).eq("id", ctx.conversationId).eq("customer_id", ctx.customerId).maybeSingle();
         if (conversationError) throw conversationError;
         if (!conversation) throw new Error("The current conversation is not linked to this customer.");
@@ -276,6 +277,23 @@ function toolSet(): ToolDefinition[] {
           notes: text(input.notes) || null, source: ctx.organizationId === LIMITLESS_REALTY_ORG_ID ? "maia_whatsapp" : "maia",
           idempotencyKey: ctx.correlationId || null,
         });
+        if (inspection.organization_id !== ctx.organizationId || inspection.customer_id !== ctx.customerId) {
+          throw new Error("The saved inspection does not match the current customer.");
+        }
+        if (conversation.channel === "whatsapp") {
+          try {
+            await addCanonicalTimelineEvent({
+              organizationId: ctx.organizationId, customerId: ctx.customerId,
+              conversationId: conversation.id, channel: "whatsapp",
+              eventType: "real_estate_inspection.requested", title: "Property inspection requested",
+              sourceTable: "real_estate_inspections", sourceId: inspection.id,
+              occurredAt: inspection.created_at, actorType: "customer",
+            });
+          } catch {
+            // The inspection is already persisted. A timeline outage must not prevent the existing handover.
+            console.warn("Maia inspection timeline projection failed", { organizationId: ctx.organizationId, inspectionId: inspection.id });
+          }
+        }
         return {ok:true,inspection,status:inspection.status,admin_confirmation_required:true,...await handOverInspectionRequest(ctx,inspection,requestedDay,propertyName)};
       },
     },
