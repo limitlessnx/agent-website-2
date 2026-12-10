@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/core-event-retry-fixtures.yml'
       - 'scripts/audits/fixtures/system-event-retry-*.sql'
+      - 'scripts/audits/fixtures/inspection-booking-atomicity.sql'
       - 'tests/core-system-event-retry-concurrency.test.mjs'
       - 'supabase/migrations/*system_event*.sql'
   workflow_dispatch:

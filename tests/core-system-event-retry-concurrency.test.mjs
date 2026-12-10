@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import test from "node:test";
+import test, { before } from "node:test";
 
 const run = promisify(execFile);
 const db = process.env.CORE_SYSTEM_EVENT_TEST_DATABASE_URL;
@@ -60,10 +60,13 @@ async function overlap(key, suffix, contenderType="lead.created") {
   }
 }
 
-test("independent disposable transactions verify baseline and candidate event retries", {skip:!db}, async () => {
+if (db) before(async () => {
   assert.equal(await sql("select current_database();"), "core_event_retry_test");
   assert.equal(await sql("select to_regclass('public.domain_events') is null;"), "t");
   await sql(fixture("schema")+index+baseline);
+});
+
+test("independent disposable transactions verify baseline and candidate event retries", {skip:!db}, async () => {
   const first = await sql(call(A,SA,"before"));
   assert.equal(await sql(call(A,SA,"before")),first);
   await assert.rejects(sql(call(A,SA," before ")),/duplicate key/i);
@@ -101,4 +104,49 @@ test("independent disposable transactions verify baseline and candidate event re
   assert.equal(await sql("select event_type from public.domain_events where idempotency_key='identity-distinct';"),"lead.created");
   assert.notEqual(await sql(call(B,SB,"identity-distinct","lead.qualified")),uuid(differentWinner.value));
 
+});
+
+test("disposable inspection approval commits a request and its event together", {skip:!db}, async () => {
+  const R = "00000000-0000-4000-8000-000000000009";
+  const CA = "00000000-0000-4000-8000-00000000000a";
+  const CB = "00000000-0000-4000-8000-00000000000b";
+  const key = "real-estate-inspection:"+R+":appointment-request";
+  const callApproval = (org=A, source=SA, end="2026-12-11T10:00:00Z") =>
+    "select inspection_fixture.approve(" + [org,R,source,"2026-12-11T09:00:00Z",end,SA].map(literal).join(",")+");";
+  const state = who => "select status || ':' || coalesce(event_id::text,'none') from inspection_fixture.requests where organization_id="+literal(who)+";";
+  const events = who => "select count(*) from public.domain_events where organization_id="+literal(who)+" and idempotency_key="+literal(key)+";";
+  await sql(fixture("identity")+read("scripts/audits/fixtures/inspection-booking-atomicity.sql") +
+    "insert into public.crm_customers values ("+[CA,A].map(literal)+"),("+[CB,B].map(literal)+");" +
+    "insert into inspection_fixture.requests(organization_id,id,customer_id) values ("+[A,R,CA].map(literal)+"),("+[B,R,CB].map(literal)+");");
+
+  // Failing the state/link write after publication must roll back the event too.
+  await sql("alter table inspection_fixture.requests add constraint force_link_failure check (event_id is null);");
+  await assert.rejects(sql(callApproval()), /force_link_failure/);
+  assert.equal(await sql(state(A)), "requested:none");
+  assert.equal(await sql(events(A)), "0");
+  await sql("alter table inspection_fixture.requests drop constraint force_link_failure;");
+  await assert.rejects(sql(callApproval(A,SB)), /Source system is not active in organization/);
+  assert.equal(await sql(state(A)), "requested:none");
+  assert.equal(await sql(events(A)), "0");
+
+  const holder = sql("begin;"+callApproval()+"select pg_sleep(5);commit;", "inspection-fixture-holder");
+  try {
+    await awaitActivity("inspection-fixture-holder","PgSleep");
+    assert.equal(await sql(state(A)), "requested:none", "neither change is visible before commit");
+    assert.equal(await sql(events(A)), "0");
+    const contender = sql(callApproval(), "inspection-fixture-contender");
+    try {
+      await awaitActivity("inspection-fixture-contender","transactionid");
+      const [first,retry] = await Promise.all([holder,contender]);
+      const eventId = uuid(first);
+      assert.ok(eventId);
+      assert.equal(uuid(retry),eventId);
+      assert.equal(await sql(state(A)),"booking_pending:"+eventId);
+      assert.equal(await sql(events(A)),"1");
+      await assert.rejects(sql(callApproval(A,SA,"2026-12-11T10:30:00Z")),/does not match approved operation/);
+      assert.equal(await sql(events(B)),"0");
+      assert.notEqual(await sql(callApproval(B,SB)),eventId);
+      assert.equal(await sql(events(B)),"1");
+    } finally { await Promise.allSettled([contender]); }
+  } finally { await Promise.allSettled([holder]); }
 });
