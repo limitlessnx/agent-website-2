@@ -63,3 +63,20 @@ test("proves only current tenant's Meta ingress linked to the original sender-bo
     await db.close();
   }
 });
+
+test("WhatsApp intake saves a customer profile before reasoning and the portal lists profiles without a lead", async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+  const [dedicated, generic, portal] = await Promise.all([
+    read("../src/trigger/maia-runtime.ts"),
+    read("../src/trigger/tenant-channel-runtime.ts"),
+    read("../app/portal/customers/page.tsx"),
+  ]);
+  const worker = dedicated.slice(dedicated.indexOf("const customerId = payload.customerPhone"));
+  assert.match(worker, /resolveCanonicalCustomer\(\{ organizationId: payload\.organizationId, phone: payload\.customerPhone/);
+  assert.match(worker, /resolveCanonicalCustomer\([\s\S]*await addCanonicalCrmMessage\([\s\S]*await runMaia\(/);
+  assert.match(worker,/await runMaia\([\s\S]*if \(explicitOptIn && customerId\)/);
+  assert.match(generic,/await validateRuntimeBinding\(payload\);\s+const customerId = await resolveCustomer\(payload\);/);
+  assert.match(generic,/organizationId:payload\.organizationId,[\s\S]*source:"tenant-whatsapp-runtime"/);
+  assert.match(portal,/crm_customers\?organization_id=eq\.\$\{encodeURIComponent\(session\.organizationId\)\}/);
+  assert.match(portal,/customers\.map\(\(customer\)=>/);
+});
