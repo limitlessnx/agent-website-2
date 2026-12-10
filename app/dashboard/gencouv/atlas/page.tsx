@@ -12,6 +12,7 @@ type Subscriber = {
   interest: string | null; stage: string; community_status:string; created_at: string; last_seen_at: string;
 };
 type Report = {id:number;version:number;state:string;preview_state:string;scheduled_at:string;created_at:string};
+type ReportMetrics = {report_id:number;recipients:number;accepted:number;clicked_links:number;joins_after_acceptance:number};
 type Campaign = {source:string;starts:number;opted_in:number;confirmed_joins:number;explored:number;onboarding_requested:number;funding_reported:number;amount_usd:number|null};
 type Interaction = {update_id:number;chat_id:number;action:string;created_at:string};
 type Guide = {step:string;instruction:string;media_url:string|null};
@@ -22,7 +23,7 @@ export default async function AtlasDashboard() {
   if (!scope) redirect("/dashboard/gencouv");
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const [total, newToday, optedIn, nexus, ironclad, connected, members, joinsToday, recent, reports, pendingFollowups, uncertainFollowups, campaigns, aiUsage, interactions, guides, handovers, alerts, alertRowsResult] = await Promise.all([
+  const [total, newToday, optedIn, nexus, ironclad, connected, members, joinsToday, recent, reports, pendingFollowups, uncertainFollowups, campaigns, aiUsage, interactions, guides, handovers, alerts, alertRowsResult, reportMetrics] = await Promise.all([
     scope.db.from("gencouv_atlas_subscribers").select("chat_id", {count:"exact", head:true}),
     scope.db.from("gencouv_atlas_subscribers").select("chat_id", {count:"exact", head:true}).gte("created_at", today.toISOString()),
     scope.db.from("gencouv_atlas_subscribers").select("chat_id", {count:"exact", head:true}).eq("consent", true),
@@ -42,10 +43,12 @@ export default async function AtlasDashboard() {
     scope.db.from("gencouv_atlas_subscribers").select("chat_id,first_name,handover_requested_at").eq("handover_status","requested").order("handover_requested_at",{ascending:true}).limit(100),
     scope.db.from("gencouv_atlas_operational_alerts").select("id",{count:"exact",head:true}).in("state",["pending","sending","failed","uncertain"]),
     scope.db.from("gencouv_atlas_operational_alerts").select("id,queue_name,entry_id,issue,state").order("id",{ascending:false}).limit(50),
+    scope.db.rpc("gencouv_atlas_recent_report_metrics"),
   ]);
-  const unavailable = [total, newToday, optedIn, nexus, ironclad, connected, members, joinsToday, recent, reports, pendingFollowups, uncertainFollowups, campaigns, aiUsage, interactions, guides, handovers, alerts, alertRowsResult].some(result => result.error);
+  const unavailable = [total, newToday, optedIn, nexus, ironclad, connected, members, joinsToday, recent, reports, pendingFollowups, uncertainFollowups, campaigns, aiUsage, interactions, guides, handovers, alerts, alertRowsResult, reportMetrics].some(result => result.error);
   const subscribers = (recent.data ?? []) as Subscriber[];
   const reportRows = (reports.data ?? []) as Report[];
+  const metrics=(reportMetrics.data ?? []) as ReportMetrics[];
   const campaignRows = (campaigns.data ?? []) as Campaign[];
   const usage=aiUsage.data as {calls:number;input_tokens:number;output_tokens:number;failed:number}|null;
   const interactionRows=(interactions.data ?? []) as Interaction[];
@@ -64,7 +67,8 @@ export default async function AtlasDashboard() {
         </tbody></table></div>{subscribers.length === 0 && <p>No subscribers recorded yet.</p>}
       </section>
       <section className="admin-panel"><div className="admin-panel-header"><div><h2>Broadcast reports</h2><p>Approval is handled in the administrator’s private Telegram chat. Telegram acceptance does not mean a message was read.</p></div></div>
-        {reportRows.length ? <ul>{reportRows.map(report=><li key={report.id}>Report {report.id} · version {report.version} · {report.state} · preview {report.preview_state} · scheduled {new Date(report.scheduled_at).toLocaleString("en",{timeZone:"UTC"})} UTC</li>)}</ul> : <p>No reports recorded.</p>}
+        {reportRows.length ? <ul>{reportRows.map(report=>{const m=metrics.find(item=>item.report_id===report.id);return <li key={report.id}>Report {report.id} · version {report.version} · {report.state} · preview {report.preview_state} · scheduled {new Date(report.scheduled_at).toLocaleString("en",{timeZone:"UTC"})} UTC{m?` · ${m.accepted}/${m.recipients} accepted · ${m.clicked_links} recipient links clicked · ${m.joins_after_acceptance} joins observed after acceptance`:""}</li>;})}</ul> : <p>No reports recorded.</p>}
+        <p>Joins observed after acceptance are not necessarily caused by a broadcast.</p>
       </section>
       <section className="admin-panel"><h2>Follow-up queue</h2><p>{metric(pendingFollowups.count)} pending · {metric(uncertainFollowups.count)} uncertain. Uncertain outcomes require review before retrying.</p></section>
       <section className="admin-panel"><h2>Operational alerts</h2><p>{metric(alerts.count)} alerts awaiting or unable to complete administrator notification. Check delivery queues before retrying uncertain outcomes.</p>{alertRows.length>0 && <ul>{alertRows.map(alert=><li key={alert.id}>{alert.queue_name} · item {alert.entry_id} · {alert.issue} · notification {alert.state}</li>)}</ul>}</section>
@@ -79,6 +83,6 @@ export default async function AtlasDashboard() {
         <p>Cost per acquired customer is unavailable until independent conversion verification is configured.</p>
       </section>
     </>}
-    <p>Bot flag: {process.env.GENCOUV_ATLAS_ENABLED === "true" ? "enabled" : "disabled"} · Follow-ups: {process.env.GENCOUV_ATLAS_FOLLOWUPS_ENABLED === "true" ? "enabled" : "disabled"} · Broadcasts: {process.env.GENCOUV_ATLAS_BROADCASTS_ENABLED === "true" ? "enabled" : "disabled"} · AI routing: {process.env.GENCOUV_ATLAS_AI_ENABLED === "true" ? "enabled" : "disabled"} · Edited guides: {process.env.GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED === "true" ? "enabled" : "disabled"}. Flags do not verify the webhook or delivery worker.</p>
+    <p>Bot flag: {process.env.GENCOUV_ATLAS_ENABLED === "true" ? "enabled" : "disabled"} · Follow-ups: {process.env.GENCOUV_ATLAS_FOLLOWUPS_ENABLED === "true" ? "enabled" : "disabled"} · Broadcasts: {process.env.GENCOUV_ATLAS_BROADCASTS_ENABLED === "true" ? "enabled" : "disabled"} · Friday recaps: {process.env.GENCOUV_ATLAS_FRIDAY_ENABLED === "true" ? "enabled" : "disabled"} · AI routing: {process.env.GENCOUV_ATLAS_AI_ENABLED === "true" ? "enabled" : "disabled"} · Edited guides: {process.env.GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED === "true" ? "enabled" : "disabled"}. Flags do not verify the webhook or delivery worker.</p>
   </main>;
 }

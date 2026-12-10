@@ -1,12 +1,13 @@
 import {supabaseRest} from "@/lib/supabase-server-rest";
 
 type Report = {id:number;version:number;original_text:string;commentary:string;media_type:"photo"|"video"|null;media_file_id:string|null;scheduled_at:string};
-type Delivery = {id:number;chat_id:number;attempts:number;lease_at:string};
-type Authorization = {authorized:boolean;original_text:string;commentary:string;media_type:"photo"|"video"|null;media_file_id:string|null;interest:string|null};
+type Delivery = {id:number;chat_id:number;attempts:number;lease_at:string;click_token:string};
+type Authorization = {authorized:boolean;original_text:string;commentary:string;media_type:"photo"|"video"|null;media_file_id:string|null;interest:string|null;source_received_at:string|null};
 const risk="Copy trading can result in significant or total capital loss. Past performance does not guarantee future results.";
-function content(original:string,commentary:string,interest:string|null) {
+function content(original:string,commentary:string,interest:string|null,sourceReceivedAt:string|null=null) {
   const greeting=interest==="nexus"?"For your Nexus interest:":interest==="ironclad"?"For your Ironclad interest:":"Gencouv performance update:";
-  return [greeting,original,commentary,risk,"Send /stop to stop recurring updates."].filter(Boolean).join("\n\n");
+  const recap=sourceReceivedAt?`Friday recap of report received ${new Date(sourceReceivedAt).toISOString().slice(0,10)} (UTC).`:"";
+  return [recap,greeting,original,commentary,risk,"Send /stop to stop recurring updates."].filter(Boolean).join("\n\n");
 }
 function messagePayload(chatId:string|number,text:string,mediaType:"photo"|"video"|null,fileId:string|null,keyboard?:unknown) {
   const common={chat_id:chatId,...(keyboard?{reply_markup:keyboard}:{})};
@@ -24,7 +25,7 @@ export async function deliverAtlasReportPreview(token:string,adminId:string) {
   const report=(await supabaseRest<Report[]>("rpc/gencouv_atlas_claim_report_preview",{method:"POST",body:"{}"}))[0];
   if(!report) return false;
   const buttons={inline_keyboard:[[{text:"Approve and send",callback_data:`atlas:approve:${report.id}:${report.version}`}],[{text:"Edit note",callback_data:`atlas:edit:${report.id}:${report.version}`},{text:"Regenerate",callback_data:`atlas:regenerate:${report.id}:${report.version}`}],[{text:"Schedule",callback_data:`atlas:schedule:${report.id}:${report.version}`},{text:"Cancel",callback_data:`atlas:cancel:${report.id}:${report.version}`}]]};
-  const text=`Preview #${report.id}, version ${report.version}\nScheduled: ${report.scheduled_at}\nVariants use a short interest-based introduction.\n\n`+content(report.original_text,report.commentary,null);
+  const text=`Preview #${report.id}, version ${report.version}\nScheduled: ${report.scheduled_at}\nVariants add a tracked link; Friday reuse may occur.\n\n`+content(report.original_text,report.commentary,null);
   let state="uncertain";
   try {
     const {result,data}=await send(token,messagePayload(adminId,text,report.media_type,report.media_file_id,buttons));
@@ -46,7 +47,9 @@ export async function deliverAtlasBroadcast(token:string) {
   }
   let state="uncertain",delay=0;
   try {
-    const {result,data}=await send(token,messagePayload(row.chat_id,content(auth.original_text,auth.commentary,auth.interest),auth.media_type,auth.media_file_id));
+    const trackedUrl="https://fluxknight.space/api/gencouv/atlas/click?token="+encodeURIComponent(row.click_token);
+    const keyboard={inline_keyboard:[[{text:"Join Gencouv community",url:trackedUrl}]]};
+    const {result,data}=await send(token,messagePayload(row.chat_id,content(auth.original_text,auth.commentary,auth.interest,auth.source_received_at),auth.media_type,auth.media_file_id,keyboard));
     if(result.ok&&data.ok===true) state="sent";
     else if(data.error_code===429&&row.attempts<5) {state="pending";delay=Math.max(60,data.parameters?.retry_after??60);}
     else if(data.ok===false&&data.error_code&&data.error_code<500) {
@@ -62,8 +65,8 @@ export async function deliverAtlasBroadcastSummary(token:string,adminId:string) 
   if(!/^[1-9][0-9]{0,15}$/.test(adminId) || !Number.isSafeInteger(Number(adminId))) return false;
   const report=(await supabaseRest<Report[]>("rpc/gencouv_atlas_claim_broadcast_summary",{method:"POST",body:"{}"}))[0];
   if(!report) return false;
-  const totals=await supabaseRest<{recipients:number;accepted:number;failed:number;uncertain:number;skipped:number}>("rpc/gencouv_atlas_broadcast_summary",{method:"POST",body:JSON.stringify({p_id:report.id})});
-  const text=`Broadcast #${report.id} summary\nRecipients queued: ${totals.recipients}\nTelegram API accepted: ${totals.accepted}\nFailures: ${totals.failed}\nUncertain: ${totals.uncertain}\nSkipped: ${totals.skipped}\nTracked clicks: unavailable\nConfirmed community joins: unavailable\nAPI acceptance does not mean a message was read.`;
+  const totals=await supabaseRest<{recipients:number;accepted:number;failed:number;uncertain:number;skipped:number;clicked_links:number;joins_after_acceptance:number}>("rpc/gencouv_atlas_broadcast_summary",{method:"POST",body:JSON.stringify({p_id:report.id})});
+  const text=`Broadcast #${report.id} summary\nRecipients queued: ${totals.recipients}\nTelegram API accepted: ${totals.accepted}\nFailures: ${totals.failed}\nUncertain: ${totals.uncertain}\nSkipped: ${totals.skipped}\nRecipient links clicked so far: ${totals.clicked_links}\nConfirmed joins observed after acceptance: ${totals.joins_after_acceptance} (not necessarily caused by this broadcast)\nAPI acceptance does not mean a message was read.`;
   let state="uncertain";
   try {
     const {result,data}=await send(token,messagePayload(adminId,text,null,null));

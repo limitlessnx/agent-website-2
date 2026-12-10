@@ -19,7 +19,7 @@ test('approval is versioned, deduplicated, audited and checked again after cance
  const db=new PGlite();
  try {
   await db.exec('create role anon; create role authenticated; create role service_role;');
-  for(const file of ['20261210180000_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql','20261210203015_gencouv_atlas_followups.sql','20261210203431_gencouv_atlas_broadcasts.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+  for(const file of ['20261210181057_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql','20261210203015_gencouv_atlas_followups.sql','20261210203431_gencouv_atlas_broadcasts.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   await db.exec("insert into public.gencouv_atlas_subscribers(chat_id,last_update_id,consent,consent_update_id,consent_updated_at) values (1,1,true,1,now()),(2,2,false,2,now())");
   const capture=async id=>(await db.query("select public.gencouv_atlas_capture_report($1,-100,123,'#atlas_performance loss -5%',null,null) as ok",[id])).rows[0].ok;
   const control=async(id,v,action,note=null)=>(await db.query('select public.gencouv_atlas_report_control($1,$2,123,$3,$4,null) as ok',[id,v,action,note])).rows[0].ok;

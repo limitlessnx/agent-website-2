@@ -1,12 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabaseRest } from "@/lib/supabase-server-rest";
-import { parseUpdate, reply } from "@/lib/atlas/conversation.mjs";
+import { parseUpdate, reply, isComplexQuestion } from "@/lib/atlas/conversation.mjs";
 import { deliverAtlas } from "@/lib/atlas/delivery";
 import { handleAtlasBroadcastUpdate } from "@/lib/atlas/broadcast-input";
 import { parseMembershipUpdate } from "@/lib/atlas/membership.mjs";
 import { classifyAtlasQuestion } from "@/lib/atlas/ai-routing";
 import { validateAtlasGuide, guideSteps } from "@/lib/atlas/guide-validation.mjs";
 export const runtime = "nodejs";
+export const maxDuration = 30;
 export async function POST(request: Request) {
  const secret=process.env.GENCOUV_ATLAS_WEBHOOK_SECRET, token=process.env.GENCOUV_ATLAS_BOT_TOKEN;
  if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true") return Response.json({error:"Atlas disabled"},{status:503});
@@ -19,19 +20,25 @@ export async function POST(request: Request) {
   if (/^-?[1-9][0-9]{0,15}$/.test(community) && Number.isSafeInteger(Number(community))) {
    const membership=parseMembershipUpdate(incoming,Number(community));
    if(membership) {
-    await supabaseRest("rpc/gencouv_atlas_record_membership",{method:"POST",body:JSON.stringify({p_chat_id:membership.chatId,p_update_id:membership.updateId,p_is_member:membership.isMember,p_did_join:membership.didJoin})});
+    await supabaseRest("rpc/gencouv_atlas_record_membership",{method:"POST",body:JSON.stringify({p_chat_id:membership.chatId,p_update_id:membership.updateId,p_is_member:membership.isMember,p_did_join:membership.didJoin,p_event_at:membership.eventAt})});
     return Response.json({success:true});
    }
   }
   if(await handleAtlasBroadcastUpdate(incoming,token)) return Response.json({success:true});
   const update=parseUpdate(incoming); if(!update) return Response.json({ignored:true});
-  const memory = update.input === "start" || update.input === "/menu"
-   ? (await supabaseRest<{stage:string}[]>("gencouv_atlas_subscribers?select=stage&chat_id=eq."+update.chatId+"&limit=1"))[0] ?? null
+  let memory = update.input === "start" || update.input === "/menu"
+   ? (await supabaseRest<{stage:string;interest:string|null}[]>("gencouv_atlas_subscribers?select=stage,interest&chat_id=eq."+update.chatId+"&limit=1"))[0] ?? null
    : null;
   let response=reply(update.input,memory);
-  if(response.needsAi && !update.callbackId) {
-   const intent=await classifyAtlasQuestion(update.input,update.updateId,update.chatId);
-   if(intent) response={...reply(intent),changes:{}};
+  if(process.env.GENCOUV_ATLAS_AI_ENABLED==="true" && (response.needsAi || isComplexQuestion(update.input)) && !update.callbackId && Object.keys(response.changes).length===0) {
+   if(!memory) memory=(await supabaseRest<{stage:string;interest:string|null}[]>("gencouv_atlas_subscribers?select=stage,interest&chat_id=eq."+update.chatId+"&limit=1").catch(()=>[]))[0] ?? null;
+   const result=await classifyAtlasQuestion(update.input,update.updateId,update.chatId,memory?.interest ?? null);
+   if(result) {
+    const selected=result.intents.length>1?result.intents.filter(intent=>intent!=="question"):result.intents;
+    const answers=(selected.length?selected:["question"]).map(intent=>reply(intent));
+    const openings={direct:"Here’s what to know.",reassuring:"I can help with that.",curious:"Let’s take these one at a time."};
+    response={...answers[0],text:[openings[result.opening],...answers.map(answer=>answer.text)].join("\n\n"),changes:{}};
+   }
   }
   if(process.env.GENCOUV_ATLAS_EDITABLE_GUIDES_ENABLED==="true" && guideSteps.includes(update.input)) {
    const guide=(await supabaseRest<{instruction:string;media_url:string|null}[]>("gencouv_atlas_guides?select=instruction,media_url&step=eq."+encodeURIComponent(update.input)+"&limit=1").catch(()=>[]))[0];

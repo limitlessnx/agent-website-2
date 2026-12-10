@@ -7,7 +7,7 @@ test('AI budget is tenant-specific, idempotent, bounded and stores no prompts',a
  const db=new PGlite();
  try {
   await db.exec('create role anon; create role authenticated; create role service_role;');
-  for(const file of ['20261210180000_gencouv_atlas_acquisition.sql','20261210205115_gencouv_atlas_ai_budget.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+  for(const file of ['20261210181057_gencouv_atlas_acquisition.sql','20261210205115_gencouv_atlas_ai_budget.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   await db.exec('insert into public.gencouv_atlas_subscribers(chat_id,last_update_id) values (42,1),(43,2)');
   const reserve=async(id,chat,limit)=>(await db.query('select public.gencouv_atlas_reserve_ai($1,$2,$3) as ok',[id,chat,limit])).rows[0].ok;
   assert.equal(await reserve(10,42,2),true);assert.equal(await reserve(10,42,2),false);

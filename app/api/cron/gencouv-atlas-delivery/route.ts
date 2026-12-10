@@ -35,8 +35,9 @@ export async function GET(request:Request) {
    await supabaseRest("gencouv_atlas_broadcast_deliveries?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
    await supabaseRest("gencouv_atlas_reports?summary_state=eq.sending&summary_lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({summary_state:"uncertain"})});
    await supabaseRest("rpc/gencouv_atlas_reconcile_broadcasts",{method:"POST",body:"{}"});
+   if(process.env.GENCOUV_ATLAS_FRIDAY_ENABLED==="true") await supabaseRest("rpc/gencouv_atlas_schedule_friday",{method:"POST",body:"{}"});
    if(Date.now()<deadline && await deliverAtlasReportPreview(token,adminId)) previews++;
-   while(Date.now()<deadline && broadcasts<20 && await deliverAtlasBroadcast(token)) {
+   while(Date.now()<deadline && broadcasts<80 && await deliverAtlasBroadcast(token)) {
     broadcasts++;
     // Stay below Telegram's general broadcast rate while preserving worker time.
     if(Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,100));

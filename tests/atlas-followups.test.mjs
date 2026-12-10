@@ -8,7 +8,7 @@ test('follow-ups are consent-versioned, frequency limited and rechecked before s
  const db=new PGlite();
  try {
   await db.exec('create role anon; create role authenticated; create role service_role;');
-  for(const file of ['20261210180000_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql','20261210203015_gencouv_atlas_followups.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+  for(const file of ['20261210181057_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql','20261210203015_gencouv_atlas_followups.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   await db.exec("insert into public.gencouv_atlas_subscribers(chat_id,first_name,last_update_id,consent,consent_update_id,consent_updated_at,stage) values (1,'Test',5,true,5,now()-interval '8 days','new'),(2,'Converted',6,true,6,now()-interval '8 days','connected_reported'),(3,'No consent',7,false,7,now()-interval '8 days','new')");
   await db.exec("insert into public.gencouv_atlas_subscribers(chat_id,first_name,last_update_id,consent,consent_update_id,consent_updated_at,telegram_blocked_at) values (4,'Blocked',8,true,8,now()-interval '8 days',now())");
   assert.equal((await db.query('select public.gencouv_atlas_schedule_followups() as n')).rows[0].n,3);

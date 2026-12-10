@@ -12,7 +12,7 @@ test('enqueue is transactional, deduplicated and claims only once',async()=>{
  const db=new PGlite();
  try{
  await db.exec('create role anon; create role authenticated; create role service_role;');
- for(const name of ['20261210180000_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
+ for(const name of ['20261210181057_gencouv_atlas_acquisition.sql','20261210190000_gencouv_atlas_delivery.sql','20261210200000_gencouv_atlas_consent_order.sql']) await db.exec(readFileSync(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
  const enqueue=(id,consent,stage)=>db.query('select public.gencouv_atlas_enqueue(42,\'Test\',\'tiktok_a\',$1,$2,null,$3,\'{"text":"hello"}\'::jsonb) as queued',[id,consent,stage]);
  assert.equal((await enqueue(1,true,'account_reported')).rows[0].queued,true);
  assert.equal((await enqueue(1,false,'new')).rows[0].queued,false);
