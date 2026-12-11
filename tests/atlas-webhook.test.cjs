@@ -91,7 +91,8 @@ test('explicit pilot mode is private, stateless, and cannot start the delivery w
   const result=await (await send(42)).json();
   assert.equal(result.method,'sendMessage');assert.equal(result.chat_id,42);assert.match(result.text,/no changes saved/);
   assert.ok(result.reply_markup.inline_keyboard.flat().length>0);
-  assert.ok(result.reply_markup.inline_keyboard.flat().every(x=>x.callback_data&&!x.url));
+  assert.ok(result.reply_markup.inline_keyboard.flat().some(x=>x.url==='https://t.me/Tradewithgencouv'));
+  assert.ok(result.reply_markup.inline_keyboard.flat().every(x=>x.callback_data || (x.url && /^https:\/\//.test(x.url))));
   process.env.GENCOUV_ATLAS_PILOT_CHAT_IDS='42,invalid';
   assert.deepEqual(await (await send(42)).json(),{ignored:true});
   const worker=load(path.resolve('app/api/cron/gencouv-atlas-delivery/route.ts'),{
