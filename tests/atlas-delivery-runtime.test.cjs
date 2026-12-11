@@ -27,3 +27,10 @@ for (const scenario of ['accepted', 'rate-limited', 'blocked', 'timeout']) {
     if (scenario === 'rate-limited') assert.ok(Date.parse(writes[0].data.next_attempt_at) - Date.now() > 110000);
   });
 }
+
+test('controlled delivery never sends a payload for a different Telegram chat',async()=>{
+ const api=load(path.resolve('lib/atlas/delivery.ts'),{
+  '@/lib/supabase-server-rest':{supabaseRest:async()=>[{update_id:1,chat_id:42,payload:{chat_id:43}}]},
+ },'',{fetch:async()=>assert.fail('must not send'),AbortSignal});
+ assert.equal(await api.deliverAtlas('synthetic-token',1,42),false);
+});

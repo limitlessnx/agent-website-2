@@ -1,8 +1,9 @@
 import { supabaseRest } from "@/lib/supabase-server-rest";
 type Row = { update_id:number; chat_id:number; lease_at:string; payload:Record<string,unknown>; attempts:number };
-export async function deliverAtlas(token:string, updateId:number|null=null) {
+export async function deliverAtlas(token:string, updateId:number|null=null,expectedChatId:number|null=null) {
  const rows=await supabaseRest<Row[]>("rpc/gencouv_atlas_claim",{method:"POST",body:JSON.stringify({p_update_id:updateId})});
- const row=rows[0]; if(!row) return false;
+ const row=rows[0]; if(!row || (expectedChatId!==null &&
+  (Number(row.chat_id)!==expectedChatId || Number(row.payload?.chat_id)!==expectedChatId))) return false;
  let state="uncertain", delay=0;
  try {
   const result=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(row.payload),signal:AbortSignal.timeout(10000)});

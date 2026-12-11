@@ -1,0 +1,21 @@
+name: Atlas isolated transport verification
+on:
+  pull_request:
+    paths:
+      - 'app/api/gencouv/atlas-transport-pilot/**'
+      - 'tests/gencouv-atlas-transport-pilot.test.cjs'
+      - '.github/workflows/gencouv-atlas-transport-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  dry-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/gencouv-atlas-transport-pilot.test.cjs

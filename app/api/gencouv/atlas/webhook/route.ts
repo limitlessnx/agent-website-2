@@ -11,7 +11,7 @@ export const maxDuration = 30;
 export async function POST(request: Request) {
  const secret=process.env.GENCOUV_ATLAS_WEBHOOK_SECRET, token=process.env.GENCOUV_ATLAS_BOT_TOKEN;
  const mode=process.env.GENCOUV_ATLAS_MODE;
- if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true"||(mode!=="pilot"&&mode!=="live")) return Response.json({error:"Atlas disabled"},{status:503});
+ if(!secret||!token||process.env.GENCOUV_ATLAS_ENABLED!=="true"||(mode!=="pilot"&&mode!=="onboarding"&&mode!=="live")) return Response.json({error:"Atlas disabled"},{status:503});
  const a=Buffer.from(secret),b=Buffer.from(request.headers.get("x-telegram-bot-api-secret-token")||"");
  if(a.length!==b.length||!timingSafeEqual(a,b)) return Response.json({error:"Unauthorized"},{status:401});
  try {
@@ -30,16 +30,44 @@ export async function POST(request: Request) {
     text:"[Private Atlas pilot · no changes saved]\n\n"+answer.text,
     reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}});
   }
+  const isOnboarding = mode === "onboarding";
+  if(isOnboarding){
+   const allowed = process.env.GENCOUV_ATLAS_PILOT_CHAT_IDS ?? "";
+   const input = parseUpdate(incoming);
+   if(!/^[1-9]\d{0,15}$/.test(allowed) || !input || String(input.chatId)!==allowed ||
+      input.callbackId || !["start","/menu","/onboarding","/fees","/subscribe","/stop"].includes(input.input)){
+    return Response.json({ignored:true});
+   }
+  }
   const community=process.env.GENCOUV_ATLAS_COMMUNITY_CHAT_ID || "";
-  if (/^-?[1-9][0-9]{0,15}$/.test(community) && Number.isSafeInteger(Number(community))) {
+  if (!isOnboarding && /^-?[1-9][0-9]{0,15}$/.test(community) && Number.isSafeInteger(Number(community))) {
    const membership=parseMembershipUpdate(incoming,Number(community));
    if(membership) {
     await supabaseRest("rpc/gencouv_atlas_record_membership",{method:"POST",body:JSON.stringify({p_chat_id:membership.chatId,p_update_id:membership.updateId,p_is_member:membership.isMember,p_did_join:membership.didJoin,p_event_at:membership.eventAt})});
     return Response.json({success:true});
    }
   }
-  if(await handleAtlasBroadcastUpdate(incoming,token)) return Response.json({success:true});
+  if(!isOnboarding && await handleAtlasBroadcastUpdate(incoming,token)) return Response.json({success:true});
   const update=parseUpdate(incoming); if(!update) return Response.json({ignored:true});
+  if (isOnboarding) {
+   const command = update.input.replace(/^\//, "");
+   const response = command === "start" || command === "menu"
+     ? {text:"Private Atlas check. Try /onboarding, /fees, /subscribe or /stop. No recurring messages will be sent during this check.",changes:{}}
+     : command === "onboarding"
+       ? {text:"Your onboarding test has started. No broker account, subscription or payment action was taken.",changes:{stage:"onboarding_started"}}
+       : command === "subscribe"
+         ? {text:"Your opt-in was recorded for this private test. No recurring messages will be sent.",changes:{consent:true}}
+         : reply(command === "stop" ? "/stop" : command);
+   const changes = response.changes as {consent?:boolean;stage?:string};
+   await supabaseRest("rpc/gencouv_atlas_enqueue",{method:"POST",body:JSON.stringify({
+    p_chat_id:update.chatId,p_name:null,p_source:null,p_update_id:update.updateId,
+    p_consent:changes.consent??null,p_interest:null,p_stage:changes.stage??null,p_event:null,
+    p_username:null,p_action:command==="stop"?"unsubscribe":command==="menu"?"start":command,p_preference:null,
+    p_payload:{chat_id:update.chatId,text:response.text},
+   })});
+   await deliverAtlas(token,update.updateId,update.chatId);
+   return Response.json({success:true});
+  }
   let memory = update.input === "start" || update.input === "/menu"
    ? (await supabaseRest<{stage:string;interest:string|null}[]>("gencouv_atlas_subscribers?select=stage,interest&chat_id=eq."+update.chatId+"&limit=1"))[0] ?? null
    : null;

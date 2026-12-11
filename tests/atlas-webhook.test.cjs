@@ -104,3 +104,27 @@ test('explicit pilot mode is private, stateless, and cannot start the delivery w
   assert.equal((await send(42)).status,503);
  } finally {keys.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];});}
 });
+
+test('private onboarding records only the allowlisted tester and never invokes automation', async(t)=>{
+ const env={GENCOUV_ATLAS_ENABLED:'true',GENCOUV_ATLAS_MODE:'onboarding',GENCOUV_ATLAS_PILOT_CHAT_IDS:'42',GENCOUV_ATLAS_BOT_TOKEN:'synthetic-token',GENCOUV_ATLAS_WEBHOOK_SECRET:'synthetic-secret',GENCOUV_ATLAS_AI_ENABLED:'true',GENCOUV_ATLAS_COMMUNITY_CHAT_ID:'-20'};
+ const prior=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
+ t.after(()=>{for(const [k,v] of Object.entries(prior)){if(v===undefined)delete process.env[k];else process.env[k]=v;}});
+ const denied=()=>assert.fail('Unexpected live path');const writes=[], deliveries=[];
+ const route=load(path.resolve('app/api/gencouv/atlas/webhook/route.ts'),{
+   '@/lib/supabase-server-rest':{supabaseRest:async(url,args)=>{assert.equal(url,'rpc/gencouv_atlas_enqueue');writes.push(JSON.parse(args.body));}},
+   '@/lib/atlas/conversation.mjs':await import('../lib/atlas/conversation.mjs'),
+   '@/lib/atlas/membership.mjs':{parseMembershipUpdate:denied},
+   '@/lib/atlas/broadcast-input':{handleAtlasBroadcastUpdate:denied},
+   '@/lib/atlas/guide-validation.mjs':{guideSteps:[],validateAtlasGuide:denied},'@/lib/atlas/ai-routing':{classifyAtlasQuestion:denied},
+   '@/lib/atlas/delivery':{deliverAtlas:async(_token,id,chat)=>deliveries.push([id,chat])},
+ },'',{Request,Response,fetch:denied});
+ const req=(id,chat,text)=>route.POST(new Request('https://synthetic.test/api',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'synthetic-secret'},body:JSON.stringify({update_id:id,message:{chat:{id:chat,type:'private'},from:{id:chat},text}})}));
+ assert.deepEqual(await (await req(1,17,'/start')).json(),{ignored:true});
+ assert.deepEqual(await (await req(2,42,'/connect')).json(),{ignored:true});
+ for(const [id,text] of [[3,'/start'],[4,'/onboarding'],[5,'/fees'],[6,'/subscribe'],[7,'/stop']]){
+   assert.deepEqual(await (await req(id,42,text)).json(),{success:true});
+ }
+ assert.deepEqual(writes.map(x=>[x.p_chat_id,x.p_stage,x.p_consent,x.p_event]),[[42,null,null,null],[42,'onboarding_started',null,null],[42,null,null,null],[42,null,true,null],[42,null,false,null]]);
+ assert.deepEqual(deliveries,[[3,42],[4,42],[5,42],[6,42],[7,42]]);
+ assert.match(writes[2].p_payload.text,/USD 2,000/);assert.equal(writes[2].p_payload.reply_markup,undefined);
+});
