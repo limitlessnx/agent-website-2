@@ -5,16 +5,19 @@ set -euo pipefail
 atlas_container="atlas-postgres-test-${RANDOM}-$$"
 atlas_tmp="$(mktemp -d)"
 cleanup() {
+  local result=$?
+  if (( result != 0 )); then docker logs --tail 60 "$atlas_container" >&2 || true; fi
   docker rm -f "$atlas_container" >/dev/null 2>&1 || true
   rm -rf "$atlas_tmp"
 }
 trap cleanup EXIT
 docker run -d --rm --network none --name "$atlas_container" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 >/dev/null
+# The temporary init server listens only on its socket; wait for the final server.
 for _ in $(seq 1 30); do
-  if docker exec "$atlas_container" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$atlas_container" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 1
 done
-docker exec "$atlas_container" pg_isready -U postgres >/dev/null
+docker exec "$atlas_container" pg_isready -h 127.0.0.1 -U postgres >/dev/null
 docker exec -i "$atlas_container" psql -U postgres -v ON_ERROR_STOP=1 -q <<'SQL'
 create role anon; create role authenticated; create role service_role bypassrls;
 SQL
