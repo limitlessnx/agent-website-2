@@ -25,7 +25,9 @@ export async function POST(request: Request) {
    // Telegram can execute one Bot API method in the authenticated webhook reply.
    // Pilot never writes subscriber/consent state, calls AI, or touches delivery queues.
    const answer=reply(update.input);
-   const keyboard=answer.buttons.map(row=>row.filter(button=>"callback_data" in button)).filter(row=>row.length);
+   // Pilot is stateless, but it must still expose the same safe navigation links
+   // as live mode. Only callback actions are excluded from pilot transport.
+   const keyboard=answer.buttons.map(row=>row.filter(button=>"callback_data" in button || ("url" in button && /^https:\/\//.test(button.url)))).filter(row=>row.length);
    return Response.json({method:"sendMessage",chat_id:update.chatId,
     text:"[Private Atlas pilot · no changes saved]\n\n"+answer.text,
     reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}});
