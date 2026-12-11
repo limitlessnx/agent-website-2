@@ -10,12 +10,12 @@ test('Telegram usernames are validated before persistence',()=>{
 test('consent is explicit and reversible',()=>{assert.equal(reply('start').changes.consent,undefined);assert.equal(reply('subscribe').changes.consent,true);assert.equal(reply('/stop').changes.consent,false);});
 test('frequency preferences do not silently grant consent',()=>{assert.equal(reply('pref_performance').changes.preference,'performance_only');assert.equal(reply('pref_performance').changes.consent,undefined);assert.equal(reply('pref_standard').changes.preference,'standard');});
 test('explicit natural language stop requests are respected',()=>{assert.equal(reply('please stop sending me messages').changes.consent,false);assert.equal(reply('stop sales follow-ups').changes.preference,'performance_only');assert.equal(reply('how do i stop updates?').changes.consent,undefined);});
-test('strategy terms and risk',()=>{assert.match(reply('nexus').text,/\$20/);assert.match(reply('ironclad').text,/35%/);assert.match(reply('ironclad').text,/total capital loss/);assert.equal(reply('nexus').buttons[0][0].url,links.performance);});
-test('onboarding uses official referral and minimum lot warning',()=>{assert.equal(reply('register').buttons[0][0].url,links.registration);assert.match(reply('connect').text,/proportional risk/);});
+test('strategy descriptions retain risk without quoting unverified terms',()=>{assert.match(reply('nexus').text,/automated stops/);assert.match(reply('ironclad').text,/higher risk/);assert.match(reply('ironclad').text,/total capital loss/);assert.equal(reply('nexus').buttons[0][0].url,links.performance);});
+test('onboarding uses the official broker portal without prescribing settings',()=>{assert.equal(reply('register').buttons[0][0].url,links.registration);assert.match(reply('connect').text,/official broker portal/);});
 test('registration warns against sharing sensitive credentials and documents',()=>{assert.match(reply('register').text,/passwords, one-time codes or identity documents/);});
 test('common questions get risk-aware answers without changing subscriber state',()=>{
- assert.match(reply('what are the fees?').text,/high|losses/i);
- assert.match(reply('can i withdraw profits?').text,/broker terms/);
+ assert.match(reply('what are the fees?').text,/Gencouv strategy fees in writing/);
+ assert.match(reply('can i withdraw profits?').text,/official broker portal/);
  assert.match(reply('is this guaranteed safe?').text,/cannot guarantee/);
  assert.match(reply('show performance').text,/verification.*pending/i);
  for (const question of ['can i withdraw profits?', 'do not unsubscribe me', 'what are the fees?']) assert.deepEqual(reply(question).changes, {});

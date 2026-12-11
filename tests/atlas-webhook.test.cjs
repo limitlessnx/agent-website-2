@@ -45,7 +45,7 @@ test('AI-selected multi-part answers use approved text without changing subscrib
   },'',{Request,Response});
   const message={update_id:100,message:{chat:{id:42,type:'private'},from:{id:42,first_name:'Test'},text:'What are the fees and risks?'}};
   assert.equal((await route.POST(new Request('https://example.test/api',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'synthetic-secret'},body:JSON.stringify(message)}))).status,200);
-  assert.match(queued.p_payload.text,/performance fees/);assert.match(queued.p_payload.text,/total capital loss/);
+  assert.match(queued.p_payload.text,/USD 2,000 and trading mentorship is USD 500/);assert.match(queued.p_payload.text,/total capital loss/);
   assert.equal(queued.p_consent,null);assert.equal(queued.p_interest,null);assert.equal(queued.p_stage,null);assert.equal(queued.p_event,null);
  } finally {keys.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];});}
 });
