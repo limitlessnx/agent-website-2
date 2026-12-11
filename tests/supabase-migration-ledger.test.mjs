@@ -53,6 +53,21 @@ const expectedPendingVersions = [
   "20261209044358",
   // Future lead association proof, staged only; not applied or wired to runtime.
   "20261210094000",
+  // Atlas-only migrations reviewed with isolated database tests; deployment and
+  // live verification remain pending. The initial acquisition migration is
+  // recorded separately in the production snapshot under its actual version.
+  "20261210190000",
+  "20261210200000",
+  "20261210203015",
+  "20261210203431",
+  "20261210204432",
+  "20261210204710",
+  "20261210205115",
+  "20261210205811",
+  "20261210210206",
+  "20261210211734",
+  "20261210212601",
+  "20261210213302",
 ];
 
 test("pending local migrations match the explicitly reviewed release gate", () => {

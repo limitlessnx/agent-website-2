@@ -23,12 +23,12 @@ function fixture(t, overrides={}, bot='GencouvAtlasBot', before={url:'',pending_
    calls.push({method,args});
    let result;
    if(method==='getMe') result={is_bot:true,username:bot};
-   else if(method==='getWebhookInfo') result=calls.some(c=>c.method==='setWebhook')?{url:target,allowed_updates:['message']}:before;
+   else if(method==='getWebhookInfo') result=calls.some(c=>c.method==='setWebhook')?{url:target,allowed_updates:calls.find(c=>c.method==='setWebhook').args.allowed_updates}:before;
    else if(method==='setWebhook') result=true;
    else assert.fail('Unexpected Telegram method');
    return Response.json({ok:true,result});
  };
- const route=load(path.resolve('app/api/gencouv/atlas-transport-pilot/route.ts'),{},'',{Request,Response,fetch,URL,AbortSignal});
+ const route=load(path.resolve('app/api/gencouv/atlas-transport-pilot/route.ts'),{'../atlas/webhook/route':{POST:async()=>Response.json({delegated:true})}},'',{Request,Response,fetch,URL,AbortSignal});
  return {calls,update:(payload,secret='b'.repeat(32))=>route.POST(new Request('https://example.test/pilot',{method:'POST',headers:{'x-telegram-bot-api-secret-token':secret},body:JSON.stringify(payload)})),run:(action,bearer=key)=>route.POST(new Request('https://example.test/pilot-setup?action='+action,{method:'POST',headers:{authorization:'Bearer '+bearer}}))};
 }
 test('pilot setup rejects wrong credentials before Telegram operations',async(t)=>{
@@ -75,4 +75,12 @@ test('removing the temporary setup key leaves only the private start response ac
  const f=fixture(t,{GENCOUV_ATLAS_PILOT_SETUP_KEY:''});
  assert.equal((await f.run('connect')).status,404);
  assert.deepEqual(f.calls,[]);
+});
+
+test('onboarding reuses the verified webhook and adds callbacks without dropping anything',async(t)=>{
+ const f=fixture(t,{GENCOUV_ATLAS_MODE:'onboarding',GENCOUV_ATLAS_ENABLED:'true'},'GencouvAtlasBot',{url:target,pending_update_count:0,allowed_updates:['message']});
+ assert.deepEqual(await (await f.run('upgrade')).json(),{state:'registered'});
+ assert.equal(f.calls[2].args.url,target);assert.equal(f.calls[2].args.drop_pending_updates,false);
+ assert.deepEqual(f.calls[2].args.allowed_updates,['message','callback_query']);
+ assert.deepEqual(await (await f.update({})).json(),{delegated:true});
 });

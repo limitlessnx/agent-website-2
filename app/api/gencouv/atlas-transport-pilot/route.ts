@@ -4,7 +4,8 @@ export const runtime = "nodejs";
 export const maxDuration = 25;
 const webhook = "https://fluxknight.space/api/gencouv/atlas-transport-pilot";
 const expectedBot = "gencouvatlasbot";
-const updates = ["message"];
+const pilotUpdates = ["message"];
+const onboardingUpdates = ["message", "callback_query"];
 
 function reply(status: number, state: string) {
   return Response.json({ state }, { status, headers: { "Cache-Control": "no-store" } });
@@ -19,6 +20,14 @@ function matches(supplied: string | null, expected: string) {
 
 export async function POST(request: Request) {
   const env = process.env;
+  const action = new URL(request.url).searchParams.get("action");
+  // Keep the verified Telegram URL stable. Only explicit rollout modes delegate.
+  if (env.VERCEL_ENV === "production" && action === null &&
+      env.GENCOUV_ATLAS_ENABLED === "true" &&
+      (env.GENCOUV_ATLAS_MODE === "onboarding" || env.GENCOUV_ATLAS_MODE === "live")) {
+    const { POST: atlas } = await import("../atlas/webhook/route");
+    return atlas(request);
+  }
   const key = env.GENCOUV_ATLAS_PILOT_SETUP_KEY ?? "";
   const account = env.GENCOUV_ATLAS_PILOT_CHAT_IDS ?? "";
   const secret = env.GENCOUV_ATLAS_WEBHOOK_SECRET ?? "";
@@ -32,7 +41,6 @@ export async function POST(request: Request) {
     !/^\d+:[A-Za-z0-9_-]+$/.test(token)
   ) return reply(404, "setup_disabled");
 
-  const action = new URL(request.url).searchParams.get("action");
   if (action === null) {
     if (!matches(request.headers.get("x-telegram-bot-api-secret-token"), secret)) return reply(401, "unauthorized");
     let update;
@@ -53,7 +61,7 @@ export async function POST(request: Request) {
 
   if (!/^[a-f0-9]{64}$/.test(key)) return reply(404, "setup_disabled");
   if (!matches(request.headers.get("authorization"), "Bearer " + key)) return reply(401, "unauthorized");
-  if (action !== "status" && action !== "connect") return reply(400, "invalid_action");
+  if (action !== "status" && action !== "connect" && action !== "upgrade") return reply(400, "invalid_action");
 
   async function telegram(method: "getMe" | "getWebhookInfo" | "setWebhook", body = {}) {
     const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
@@ -74,17 +82,27 @@ export async function POST(request: Request) {
     if (bot?.is_bot !== true || bot?.username?.toLowerCase() !== expectedBot) return reply(409, "unexpected_bot");
     const before = await telegram("getWebhookInfo");
     if (typeof before?.url !== "string") return reply(502, "unverified_webhook");
-    if (before.url === webhook) return reply(200, "already_registered");
-    if (before.url !== "") return reply(409, "different_webhook_preserved");
-    if (action === "status") return reply(200, "not_registered");
+    if (before.url !== "" && before.url !== webhook) return reply(409, "different_webhook_preserved");
+    const updates = action === "upgrade" ? onboardingUpdates : pilotUpdates;
+    const matchesUpdates = (actual: unknown) => Array.isArray(actual) &&
+      actual.length === updates.length && updates.every(update => actual.includes(update));
+    if (before.url === webhook) {
+      if (action !== "upgrade" || matchesUpdates(before.allowed_updates)) return reply(200, "already_registered");
+      if (env.GENCOUV_ATLAS_MODE !== "onboarding" || env.GENCOUV_ATLAS_ENABLED !== "true")
+        return reply(409, "controlled_onboarding_required");
+      if (JSON.stringify(before.allowed_updates) !== JSON.stringify(pilotUpdates))
+        return reply(409, "existing_updates_preserved");
+    } else {
+      if (action === "status") return reply(200, "not_registered");
+      if (action === "upgrade") return reply(409, "existing_registration_required");
+    }
     if (before.pending_update_count !== 0) return reply(409, "pending_updates_preserved");
     const registered = await telegram("setWebhook", {
       url: webhook, secret_token: secret, allowed_updates: updates, drop_pending_updates: false,
     });
     const after = await telegram("getWebhookInfo");
     if (registered !== true || after?.url !== webhook ||
-        !Array.isArray(after.allowed_updates) || after.allowed_updates.length !== updates.length ||
-        !updates.every(update => after.allowed_updates.includes(update))) return reply(502, "registration_unverified");
+        !matchesUpdates(after.allowed_updates)) return reply(502, "registration_unverified");
     return reply(200, "registered");
   } catch {
     // Never return/log Telegram errors or URLs: the URL contains the bot token.

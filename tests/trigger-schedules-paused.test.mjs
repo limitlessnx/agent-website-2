@@ -14,7 +14,15 @@ test("only explicitly approved operational tasks are scheduled",()=>{
     const source=readFileSync(file,"utf8");
     if(source.includes("schedules.task(")) scheduled.push(file);
   }
-  assert.deepEqual(scheduled.sort(),["src/trigger/flux-studio-automatic-upload.ts","src/trigger/gencouv-brevo-reconcile.ts","src/trigger/social-daily-publishing.ts","src/trigger/social-review-week.ts","src/trigger/limitless-installment-reminders.ts","src/trigger/tenant-reminder-sweep.ts","src/trigger/tenant-reminder-execution-drain.ts","src/trigger/tenant-appointment-reminder-drain.ts"].sort());
+  assert.deepEqual(scheduled.sort(),["src/trigger/flux-studio-automatic-upload.ts","src/trigger/gencouv-brevo-reconcile.ts","src/trigger/gencouv-atlas-delivery.ts","src/trigger/social-daily-publishing.ts","src/trigger/social-review-week.ts","src/trigger/limitless-installment-reminders.ts","src/trigger/tenant-reminder-sweep.ts","src/trigger/tenant-reminder-execution-drain.ts","src/trigger/tenant-appointment-reminder-drain.ts"].sort());
+});
+
+test("Atlas delivery schedule is production-only and disabled without its flag and secret",()=>{
+ const task=readFileSync("src/trigger/gencouv-atlas-delivery.ts","utf8");
+ assert.match(task,/environments:\["PRODUCTION"\]/);
+ assert.match(task,/GENCOUV_ATLAS_WORKER_SECRET/);
+ assert.match(task,/process\.env\.GENCOUV_ATLAS_ENABLED!=="true"/);
+ assert.match(task,/https:\/\/fluxknight\.space\/api\/cron\/gencouv-atlas-delivery/);
 });
 
 test("Gencouv Brevo schedules receipt recovery only in production", () => {

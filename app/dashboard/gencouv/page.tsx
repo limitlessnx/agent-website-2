@@ -358,6 +358,7 @@ export default async function GencouvWorkspacePage() {
       <nav aria-label="Gencouv workspace sections" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,margin:"14px 0 22px"}}>
         {[
           {label:"Leads & CRM",href:"#lead-contacts",detail:"Contact records"},
+          {label:"Atlas Telegram",href:"/dashboard/gencouv/atlas",detail:"Subscribers and onboarding"},
           {label:"Email inbox",href:"#email-inbox",detail:"Messages and replies"},
           {label:"Email marketing",href:"/dashboard/gencouv/marketing",detail:"Create and send campaigns"},
           {label:"Import emails",href:"/dashboard/gencouv/contacts",detail:"Upload CSV or Excel contacts"},
