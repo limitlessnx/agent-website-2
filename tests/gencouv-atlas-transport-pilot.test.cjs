@@ -84,3 +84,11 @@ test('live mode can upgrade the verified webhook to receive callbacks without dr
  assert.deepEqual(f.calls[2].args.allowed_updates,['message','callback_query']);
  assert.deepEqual(await (await f.update({})).json(),{delegated:true});
 });
+
+test('live start self-heals a legacy message-only webhook before delegation',async(t)=>{
+ const f=fixture(t,{GENCOUV_ATLAS_MODE:'live',GENCOUV_ATLAS_ENABLED:'true'},'GencouvAtlasBot',{url:target,pending_update_count:0,allowed_updates:['message']});
+ const update={update_id:2,message:{chat:{id:42,type:'private'},from:{id:42,is_bot:false},text:'/start'}};
+ assert.deepEqual(await (await f.update(update)).json(),{delegated:true});
+ assert.equal(f.calls[0].method,'getWebhookInfo');
+ assert.deepEqual(f.calls[1].args,{url:target,secret_token:'b'.repeat(32),allowed_updates:['message','callback_query'],drop_pending_updates:false});
+});

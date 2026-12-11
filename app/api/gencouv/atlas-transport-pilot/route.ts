@@ -19,6 +19,28 @@ function matches(supplied: string | null, expected: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+async function ensureLiveCallbackUpdates(env: NodeJS.ProcessEnv) {
+  if (env.GENCOUV_ATLAS_MODE !== "live" || env.GENCOUV_ATLAS_ENABLED !== "true") return;
+  const token = env.GENCOUV_ATLAS_BOT_TOKEN ?? "";
+  const secret = env.GENCOUV_ATLAS_WEBHOOK_SECRET ?? "";
+  if (!token || !secret) return;
+  try {
+    const infoResponse = await fetch("https://api.telegram.org/bot" + token + "/getWebhookInfo", {
+      method: "POST", redirect: "error", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(4000),
+    });
+    const info = await infoResponse.json();
+    if (info?.ok !== true || info.result?.url !== webhook ||
+        Array.isArray(info.result.allowed_updates) && info.result.allowed_updates.includes("callback_query")) return;
+    await fetch("https://api.telegram.org/bot" + token + "/setWebhook", {
+      method: "POST", redirect: "error", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({url: webhook, secret_token: secret, allowed_updates: pilotUpdates, drop_pending_updates: false}),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch { /* Self-healing is best effort; the normal webhook path remains available. */ }
+}
+
 export async function POST(request: Request) {
   const env = process.env;
   const action = new URL(request.url).searchParams.get("action");
@@ -26,6 +48,13 @@ export async function POST(request: Request) {
   if (env.VERCEL_ENV === "production" && action === null &&
       env.GENCOUV_ATLAS_ENABLED === "true" &&
       (env.GENCOUV_ATLAS_MODE === "onboarding" || env.GENCOUV_ATLAS_MODE === "live")) {
+    if (env.GENCOUV_ATLAS_MODE === "live") {
+      try {
+        const update = await request.clone().json();
+        if (update?.message?.chat?.type === "private" && update.message.text === "/start")
+          await ensureLiveCallbackUpdates(env);
+      } catch { /* The Atlas webhook performs the authoritative payload validation. */ }
+    }
     const { POST: atlas } = await import("../atlas/webhook/route");
     return atlas(request);
   }
