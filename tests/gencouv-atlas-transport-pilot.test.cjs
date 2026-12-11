@@ -58,7 +58,7 @@ test('pilot setup refuses a different bot identity',async(t)=>{
 test('pilot setup only installs the fixed webhook and checks what Telegram stored',async(t)=>{
  const f=fixture(t);assert.deepEqual(await (await f.run('connect')).json(),{state:'registered'});
  assert.deepEqual(f.calls.map(c=>c.method),['getMe','getWebhookInfo','setWebhook','getWebhookInfo']);
- assert.deepEqual(f.calls[2].args,{url:target,secret_token:'b'.repeat(32),allowed_updates:['message'],drop_pending_updates:false});
+ assert.deepEqual(f.calls[2].args,{url:target,secret_token:'b'.repeat(32),allowed_updates:['message','callback_query'],drop_pending_updates:false});
 });
 
 test('only the authorized private sender can receive the pilot start response',async(t)=>{
@@ -77,8 +77,8 @@ test('removing the temporary setup key leaves only the private start response ac
  assert.deepEqual(f.calls,[]);
 });
 
-test('onboarding reuses the verified webhook and adds callbacks without dropping anything',async(t)=>{
- const f=fixture(t,{GENCOUV_ATLAS_MODE:'onboarding',GENCOUV_ATLAS_ENABLED:'true'},'GencouvAtlasBot',{url:target,pending_update_count:0,allowed_updates:['message']});
+test('live mode can upgrade the verified webhook to receive callbacks without dropping anything',async(t)=>{
+ const f=fixture(t,{GENCOUV_ATLAS_MODE:'live',GENCOUV_ATLAS_ENABLED:'true'},'GencouvAtlasBot',{url:target,pending_update_count:0,allowed_updates:['message']});
  assert.deepEqual(await (await f.run('upgrade')).json(),{state:'registered'});
  assert.equal(f.calls[2].args.url,target);assert.equal(f.calls[2].args.drop_pending_updates,false);
  assert.deepEqual(f.calls[2].args.allowed_updates,['message','callback_query']);
