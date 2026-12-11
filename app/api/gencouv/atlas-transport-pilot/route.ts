@@ -4,7 +4,8 @@ export const runtime = "nodejs";
 export const maxDuration = 25;
 const webhook = "https://fluxknight.space/api/gencouv/atlas-transport-pilot";
 const expectedBot = "gencouvatlasbot";
-const pilotUpdates = ["message"];
+const pilotUpdates = ["message", "callback_query"];
+const legacyPilotUpdates = ["message"];
 const onboardingUpdates = ["message", "callback_query"];
 
 function reply(status: number, state: string) {
@@ -88,9 +89,9 @@ export async function POST(request: Request) {
       actual.length === updates.length && updates.every(update => actual.includes(update));
     if (before.url === webhook) {
       if (action !== "upgrade" || matchesUpdates(before.allowed_updates)) return reply(200, "already_registered");
-      if (env.GENCOUV_ATLAS_MODE !== "onboarding" || env.GENCOUV_ATLAS_ENABLED !== "true")
+      if ((env.GENCOUV_ATLAS_MODE !== "onboarding" && env.GENCOUV_ATLAS_MODE !== "live") || env.GENCOUV_ATLAS_ENABLED !== "true")
         return reply(409, "controlled_onboarding_required");
-      if (JSON.stringify(before.allowed_updates) !== JSON.stringify(pilotUpdates))
+      if (JSON.stringify(before.allowed_updates) !== JSON.stringify(legacyPilotUpdates))
         return reply(409, "existing_updates_preserved");
     } else {
       if (action === "status") return reply(200, "not_registered");
