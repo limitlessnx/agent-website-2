@@ -47,6 +47,7 @@ test('existing onboarding actions remain available without promoting reported st
  assert.match(reply('connected').text,/not broker verified/);
 });
 test('human and secondary-service notifications require an explicit request',()=>{
+ assert.equal(reply('question').needsAi,true);
  assert.equal(reply('support').changes.event,'human_requested');
  assert.equal(reply('request_mentorship').changes.event,'mentorship_requested');
  assert.equal(reply('request_bot').changes.event,'bot_requested');
