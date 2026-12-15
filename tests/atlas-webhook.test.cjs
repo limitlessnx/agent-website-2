@@ -68,7 +68,24 @@ test('authenticated start captures campaign attribution and resumes saved onboar
   const message={update_id:99,message:{chat:{id:42,type:'private'},from:{id:42,first_name:'Test',username:'synthetic'},text:'/start tiktok_creative_a'}};
   const response=await route.POST(new Request('https://example.test/api',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'synthetic-secret'},body:JSON.stringify(message)}));
   assert.equal(response.status,200);assert.equal(queued.p_source,'tiktok_creative_a');assert.equal(queued.p_username,'synthetic');
-  assert.match(queued.p_payload.text,/previously reported funding/);assert.equal(delivered,1);
+  assert.match(queued.p_payload.text,/Welcome to Gencouv/);assert.equal(queued.p_consent,true);assert.equal(delivered,1);
+ } finally {keys.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];});}
+});
+
+test('new menu callbacks remain routed through the existing outbox',async()=>{
+ const keys=['GENCOUV_ATLAS_ENABLED','GENCOUV_ATLAS_MODE','GENCOUV_ATLAS_WEBHOOK_SECRET','GENCOUV_ATLAS_BOT_TOKEN'];
+ const previous=keys.map(key=>process.env[key]);let queued;
+ try {
+  Object.assign(process.env,{GENCOUV_ATLAS_ENABLED:'true',GENCOUV_ATLAS_MODE:'live',GENCOUV_ATLAS_WEBHOOK_SECRET:'synthetic-secret',GENCOUV_ATLAS_BOT_TOKEN:'synthetic-token'});
+  const conversation=await import('../lib/atlas/conversation.mjs');
+  const route=load(path.resolve('app/api/gencouv/atlas/webhook/route.ts'),{
+   '@/lib/supabase-server-rest':{supabaseRest:async(url,options)=>{if(url==='rpc/gencouv_atlas_enqueue'){queued=JSON.parse(options.body);return true;}throw Error(url);}},
+   '@/lib/atlas/conversation.mjs':conversation,'@/lib/atlas/membership.mjs':{parseMembershipUpdate:()=>null},'@/lib/atlas/broadcast-input':{handleAtlasBroadcastUpdate:async()=>false},
+   '@/lib/atlas/guide-validation.mjs':{guideSteps:[],validateAtlasGuide:()=>false},'@/lib/atlas/ai-routing':{classifyAtlasQuestion:async()=>null},'@/lib/atlas/delivery':{deliverAtlas:async()=>{}},
+  },'',{Request,Response,AbortSignal,fetch:async()=>({ok:true,json:async()=>({ok:true})})});
+  const callback={update_id:101,callback_query:{id:'callback-1',data:'menu:systems',from:{id:42,first_name:'Test'},message:{chat:{id:42,type:'private'},from:{id:999,is_bot:true},text:'welcome'}}};
+  assert.equal((await route.POST(new Request('https://example.test/api',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'synthetic-secret'},body:JSON.stringify(callback)}))).status,200);
+  assert.equal(queued.p_action,'menu:systems');assert.match(queued.p_payload.text,/AI Systems & Compounding Tools/);
  } finally {keys.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];});}
 });
 
