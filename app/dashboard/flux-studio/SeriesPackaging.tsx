@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {SERIES,seriesKey,createPackaging,evidenceChecked} from "@/lib/flux-studio-series";
+import {SERIES,ACTIVE_SERIES_KEYS,seriesKey,createPackaging,evidenceChecked} from "@/lib/flux-studio-series";
 import type {SeriesKey} from "@/lib/flux-studio-series";
 
 type Pack=ReturnType<typeof createPackaging>;
@@ -41,7 +41,7 @@ export default function SeriesPackaging({file,onApply,disabled}:{file:File|null;
   return <fieldset disabled={disabled||busy} className="portal-card">
     <legend>Prepare packaging by YouTube series</legend>
     <label>Series <select value={key} onChange={e=>{if(seriesKey(e.target.value))setKey(e.target.value);setDraft(null);}}>
-      {Object.entries(SERIES).map(([value,group])=><option key={value} value={value}>{group.label}</option>)}
+      {ACTIVE_SERIES_KEYS.map(value=><option key={value} value={value}>{SERIES[value].label}</option>)}
     </select></label>{" "}
     <label>Video theme <input value={theme} maxLength={48} placeholder="e.g. 3AM Tokyo" onChange={e=>{setTheme(e.target.value);setDraft(null);}}/></label>{" "}
     <button type="button" disabled={!file||theme.trim().length<3} onClick={prepare}>{busy?"Preparing…":"Prepare original packaging"}</button>

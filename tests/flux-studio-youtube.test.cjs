@@ -38,3 +38,15 @@ test('requires offline upload scope and refuses insecure callback in production'
 });
 
 test('rejects a read-only grant and production authorization in preview',async()=>{const a=api.createYouTubeAuthorization(org,user);global.fetch=async()=>({ok:true,json:async()=>({access_token:'access',refresh_token:'refresh',scope:'https://www.googleapis.com/auth/youtube.readonly'})});await assert.rejects(api.exchangeAndVerifyYouTube('code',a.verifier),/offline/);process.env.VERCEL_ENV='preview';assert.throws(()=>api.youtubeConfig());});
+test('analytics consent is separately scoped and the signed purpose cannot be changed',async()=>{
+ const a=api.createYouTubeAuthorization(org,user,'analytics'),url=new URL(a.url);
+ assert.equal(url.searchParams.get('scope'),'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly');
+ assert.equal(api.verifiedYouTubePurpose(a.state,a.state,org,user),'analytics');
+ const [part,sig]=a.state.split('.');const payload=JSON.parse(Buffer.from(part,'base64url').toString());payload.purpose='upload';
+ const forged=Buffer.from(JSON.stringify(payload)).toString('base64url')+'.'+sig;
+ assert.equal(api.verifiedYouTubePurpose(forged,forged,org,user),null);
+ const id='UC'+'a'.repeat(22);
+ global.fetch=async u=>({ok:true,json:async()=>String(u).includes('oauth2.googleapis.com')?{access_token:'access',refresh_token:'refresh',scope:'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly'}:{items:[{id,snippet:{title:'Channel'}}]}});
+ assert.equal((await api.exchangeAndVerifyYouTube('code',a.verifier,'analytics')).channelId,id);
+ await assert.rejects(api.exchangeAndVerifyYouTube('code',a.verifier,'upload'),/offline/);
+});

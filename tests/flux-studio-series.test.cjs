@@ -20,3 +20,4 @@ test("validates tags, input bounds and dedupes",()=>{
   assert.throws(()=>api.normalizeYouTubeTags("名".repeat(80)+","+ "字".repeat(80)+","+ "語".repeat(80)));
 });
 test("preserves the existing calendar franchise names",()=>{assert.equal(api.plannedSeriesKey("CEO MODE"),"ceo-mode");assert.equal(api.plannedSeriesKey("3AM"),"three-am");assert.equal(api.plannedSeriesKey("unknown"),null);});
+test("offers only the five approved franchises for new packages while retaining historical definitions",()=>{assert.deepEqual(Array.from(api.ACTIVE_SERIES_KEYS),["locked-in","three-am","ceo-mode","flow-state","focus-mode"]);assert.ok(api.SERIES["ambient-sleep"]);});

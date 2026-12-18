@@ -7,6 +7,8 @@ export const SERIES = {
   "ambient-sleep": { label:"Ambient sleep", intent:"a quiet wind-down before sleep", phrase:"Ambient Sleep Music", tags:["ambient sleep music","wind down music","quiet background music"], accent:"#bdc9f3", layout:"Low-light colors and generous negative space; avoid bright or busy text.", references:[{id:"XjYuChWrqaI",title:"Lumina Forest · deep-sleep presentation",minutes:185},{id:"IojeGV57Apk",title:"Black Screen Sound Machine · low-light presentation",minutes:480}] },
 } as const;
 export type SeriesKey=keyof typeof SERIES;
+// Keep historical definitions available, but offer only the approved active franchises for new packages.
+export const ACTIVE_SERIES_KEYS = ["locked-in","three-am","ceo-mode","flow-state","focus-mode"] as const satisfies readonly SeriesKey[];
 export const evidenceChecked="2026-12-04";
 export function seriesKey(value:string):value is SeriesKey { return Object.hasOwn(SERIES,value); }
 export function comparableReferences(key:SeriesKey,seconds:number,now=Date.now()){
