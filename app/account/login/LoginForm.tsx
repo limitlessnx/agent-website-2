@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import GoogleAuthButton from "../GoogleAuthButton";
 import PasswordField from "../PasswordField";
 
-export default function ClientLoginForm({ txRef = "", nextPath = "/portal", invitationToken = "", initialError = "" }: { txRef?: string; nextPath?: string; invitationToken?: string; initialError?: string }) {
+export default function ClientLoginForm({ txRef = "", nextPath = "/portal", invitationToken = "", initialError = "", initialEmail = "" }: { txRef?: string; nextPath?: string; invitationToken?: string; initialError?: string; initialEmail?: string }) {
   const router = useRouter();
   const [error, setError] = useState(initialError);
   const [errorCode, setErrorCode] = useState("");
@@ -78,7 +78,7 @@ export default function ClientLoginForm({ txRef = "", nextPath = "/portal", invi
       {txRef ? <p className="admin-form-message">Your payment is verified. Sign in to continue to onboarding.</p> : null}
       <GoogleAuthButton nextPath={safeNext} txRef={txRef} trialPlan="" invitationToken={invitationToken} />
       <p className="admin-muted">or continue with email</p>
-      <label>Email<input name="email" type="email" required autoComplete="email" /></label>
+      <label>Email<input name="email" type="email" required autoComplete="email" defaultValue={initialEmail} /></label>
       <PasswordField name="password" label="Password" autoComplete="current-password" />
       <div className="auth-inline-row"><Link href={`/account/forgot-password?next=${encodeURIComponent(safeNext)}`}>Forgot password?</Link></div>
       {error ? <div className="admin-error" role="alert"><p>{error}</p>{errorCode === "account_not_found" ? <Link href={signupHref}>Continue to create an account</Link> : null}</div> : null}

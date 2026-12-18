@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
     }
 
     await resendClientVerification(email, new URL(request.url).origin);
-    return NextResponse.json({ ok: true, message: "Verification email sent." });
+    return NextResponse.json({ ok: true, message: "If verification is still needed, a new link has been requested. Already verified? Sign in or reset your password." });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unable to resend verification email." },

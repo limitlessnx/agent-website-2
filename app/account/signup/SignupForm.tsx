@@ -66,6 +66,7 @@ export default function SignupForm({ txRef = "", nextPath = "/portal", invitatio
         const verify = new URL("/account/verify-email", window.location.origin);
         verify.searchParams.set("email", email);
         if (txRef) verify.searchParams.set("tx_ref", txRef);
+        if (invitationToken) verify.searchParams.set("invitation_token", invitationToken);
         verify.searchParams.set("next", invitationToken ? safeNext : trialPlan === "basic" ? "/account/setup" : "/account/choose-mode");
         router.push(`${verify.pathname}${verify.search}`);
         return;

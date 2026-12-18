@@ -211,3 +211,23 @@ test('unsupported or missing industry cannot provision', async () => {
 test('unverified users cannot provision workspaces', async()=>{const r=setupRoute({unverified:true});assert.equal((await r.POST(request({company_name:'Haven Homes',industry_slug:'hotels'}))).status,401);assert.equal(r.calls.provision.length,0);});
 test('missing organization name cannot provision',async()=>{const r=setupRoute();assert.equal((await r.POST(request({company_name:'',industry_slug:'hotels'}))).status,400);assert.equal(r.calls.provision.length,0);});
 test('each primary industry receives dashboard access with name and industry only',async()=>{for(const industry_slug of ['real-estate','hotels','photography-studio','restaurants','other']){const r=setupRoute();const result=await r.POST(request({company_name:'Haven Homes',industry_slug}));assert.equal(result.status,200);assert.equal(result.body.redirect_to,'/portal');assert.equal(r.calls.provision[0].industrySlug,industry_slug);}});
+
+
+test('obfuscated repeated signup returns the same neutral response as a new signup', async () => {
+  const body={full_name:'Example User',email:'owner@example.test',password:'safe-password',password_confirmation:'safe-password'};
+  const fresh=signupRoute();
+  const repeated=signupRoute({auth:{user:{id:'opaque-placeholder',email:'owner@example.test',identities:[]}}});
+  const a=await fresh.POST(request(body)), b=await repeated.POST(request(body));
+  assert.equal(a.status,b.status);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.body)),JSON.parse(JSON.stringify(b.body)));
+  assert.match(b.body.message,/If email verification is needed/);
+  assert.equal(repeated.calls.sessions.length,0);
+});
+
+test('resend acceptance does not promise delivery or disclose account status', async () => {
+  const route=load('app/api/client-auth/resend-verification/route.ts',{'next/server':nextServer,'@/lib/client-auth':{resendClientVerification:async()=>undefined}},'',{URL});
+  const result=await route.POST({url:'https://fluxknight.space/api/client-auth/resend-verification',json:async()=>({email:'owner@example.test'})});
+  assert.equal(result.status,200);
+  assert.match(result.body.message,/If verification is still needed/);
+  assert.doesNotMatch(result.body.message,/email sent/i);
+});
