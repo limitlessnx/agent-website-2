@@ -1079,6 +1079,14 @@
     {
       "version": "20261231125957",
       "name": "gencouv_atlas_telegram_campaign_photos"
+    },
+    {
+      "version": "20261231142146",
+      "name": "gencouv_support_bot_onboarding"
+    },
+    {
+      "version": "20261231143215",
+      "name": "gencouv_support_bot_action_acceptance"
     }
   ]
 }
