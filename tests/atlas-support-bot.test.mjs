@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {links} from '../lib/atlas/conversation.mjs';
-import {normalizeSupportInput,supportBotResponse,supportMainKeyboard} from '../lib/atlas/support-bot.mjs';
+import {normalizeSupportInput,supportBotResponse,supportMainKeyboard,supportBotWelcome} from '../lib/atlas/support-bot.mjs';
 
-test('support bot opens with the approved personal welcome and useful quick actions',()=>{
+test('support bot sends the customized introduction on Start within Telegram length limits',()=>{
  const response=supportBotResponse('start');
- assert.match(response.text,/LimitlessDTrader’s Telegram assistant/);
- assert.match(response.text,/guide you through onboarding/);
- assert.match(response.text,/Trading involves risk/);
+ assert.equal(response.text,supportBotWelcome);
+ assert.match(response.text,/^Thanks for reaching out!/);
+ assert.match(response.text,/October–December system upgrade that saw over 2000% on early runs/);
+ assert.match(response.text,/\$10,000 Deposit ➡️ Target: \$100,000/);
+ assert.match(response.text,/30–35% profit split/);
+ assert.match(response.text,/WhatsApp: \+3369895363/);
+ assert.ok(response.text.length <= 4096);
  assert.deepEqual(response.replyMarkup,supportMainKeyboard);
  assert.equal(response.needsAi,false);
 });
