@@ -34,3 +34,20 @@ test('controlled delivery never sends a payload for a different Telegram chat',a
  },'',{fetch:async()=>assert.fail('must not send'),AbortSignal});
  assert.equal(await api.deliverAtlas('synthetic-token',1,42),false);
 });
+
+test('welcome photo rejection falls back to the text and buttons',async()=>{
+ const calls=[],writes=[];
+ const api=load(path.resolve('lib/atlas/delivery.ts'),{
+  '@/lib/supabase-server-rest':{supabaseRest:async(url,options)=>{
+   if(url==='rpc/gencouv_atlas_claim')return [{update_id:124,chat_id:42,lease_at:'2026-12-10T00:00:00Z',payload:{chat_id:42,photo:'https://example.test/welcome.jpg',text:'welcome',reply_markup:{inline_keyboard:[]}},attempts:1}];
+   writes.push({url,data:JSON.parse(options.body)});return [];
+  }},
+ },'',{AbortSignal,fetch:async(url,options)=>{
+  const method=String(url).split('/').pop();calls.push({method,payload:JSON.parse(options.body)});
+  return method==='sendPhoto'?{ok:false,json:async()=>({ok:false,error_code:400})}:{ok:true,json:async()=>({ok:true})};
+ }});
+ assert.equal(await api.deliverAtlas('synthetic-token',124),true);
+ assert.deepEqual(calls.map(call=>call.method),['sendPhoto','sendMessage']);
+ assert.equal(calls[1].payload.text,'welcome');assert.deepEqual(calls[1].payload.reply_markup,{inline_keyboard:[]});
+ assert.equal(writes[0].data.state,'sent');
+});

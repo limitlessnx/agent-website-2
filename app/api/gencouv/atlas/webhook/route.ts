@@ -94,7 +94,9 @@ export async function POST(request: Request) {
   const changes=response.changes as {consent?:boolean;interest?:string;stage?:string;event?:string;preference?:string};
   const actions=new Set(["start","strategies","nexus","ironclad","onboarding","register","account","funding","connect","connected","subscribe","unsubscribe","preferences","pref_standard","pref_performance","performance","support","request_bot","request_mentorship","menu:main","menu:systems","menu:results","menu:starter","menu:support"]);
   const action=changes.consent===false?"unsubscribe":changes.preference==="performance_only"?"pref_performance":actions.has(update.input)?update.input:"question";
-  const welcomePayload = {text:response.text,reply_markup:{inline_keyboard:response.buttons}};
+  const welcomePayload = update.input === "start"
+   ? {photo:process.env.GENCOUV_ATLAS_WELCOME_IMAGE_URL || "https://fluxknight.space/assets/atlas-welcome.jpg",text:response.text,reply_markup:{inline_keyboard:response.buttons}}
+   : {text:response.text,reply_markup:{inline_keyboard:response.buttons}};
   await supabaseRest("rpc/gencouv_atlas_enqueue",{method:"POST",body:JSON.stringify({p_chat_id:update.chatId,p_name:update.name,p_source:update.source,p_update_id:update.updateId,p_consent:changes.consent??null,p_interest:changes.interest??null,p_stage:changes.stage??null,p_event:changes.event??null,p_username:update.username,p_action:action,p_preference:changes.preference??null,p_payload:{chat_id:update.chatId,...welcomePayload}})});
   if(update.callbackId) await fetch("https://api.telegram.org/bot"+token+"/answerCallbackQuery",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({callback_query_id:update.callbackId}),signal:AbortSignal.timeout(3000)}).catch(()=>{});
   await deliverAtlas(token,update.updateId);

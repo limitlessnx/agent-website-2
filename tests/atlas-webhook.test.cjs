@@ -68,7 +68,7 @@ test('authenticated start captures campaign attribution and resumes saved onboar
   const message={update_id:99,message:{chat:{id:42,type:'private'},from:{id:42,first_name:'Test',username:'synthetic'},text:'/start tiktok_creative_a'}};
   const response=await route.POST(new Request('https://example.test/api',{method:'POST',headers:{'x-telegram-bot-api-secret-token':'synthetic-secret'},body:JSON.stringify(message)}));
   assert.equal(response.status,200);assert.equal(queued.p_source,'tiktok_creative_a');assert.equal(queued.p_username,'synthetic');
-  assert.match(queued.p_payload.text,/Welcome to Gencouv/);assert.equal(queued.p_payload.photo,undefined);assert.ok(queued.p_payload.reply_markup.inline_keyboard.length>0);assert.equal(queued.p_consent,true);assert.equal(delivered,1);
+  assert.match(queued.p_payload.text,/Welcome to Gencouv/);assert.equal(queued.p_payload.photo,'https://fluxknight.space/assets/atlas-welcome.jpg');assert.ok(queued.p_payload.reply_markup.inline_keyboard.length>0);assert.equal(queued.p_consent,true);assert.equal(delivered,1);
  } finally {keys.forEach((key,index)=>{if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];});}
 });
 
