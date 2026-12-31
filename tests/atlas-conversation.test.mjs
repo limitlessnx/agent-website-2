@@ -7,20 +7,22 @@ test('Telegram usernames are validated before persistence',()=>{
  assert.equal(parseUpdate({...update,message:{...update.message,from:{...update.message.from,username:'example_name'}}}).username,'example_name');
  assert.equal(parseUpdate({...update,message:{...update.message,from:{...update.message.from,username:'invalid name'}}}).username,null);
 });
-test('start automatically subscribes and exposes only Join Community and Community reviews and performance',()=>{
+test('start automatically subscribes and exposes Join Community, DM Admin and Community reviews and performance',()=>{
  const response=reply('start');
  assert.equal(response.changes.consent,true);
  assert.equal(response.text,atlasWelcomeText);
  assert.match(response.text,/But don’t just take my word for it\.\n\n👇 Click the COMMUNITY REVIEWS button below to see what our actual subscribers are saying about their experience with Gencouv\./);
- assert.equal(response.buttons.length,2);
- assert.equal(response.buttons[0][0].url,links.community);
- assert.equal(response.buttons[1][0].text,'Community reviews and performance');
- assert.equal(response.buttons[1][0].callback_data,'community_reviews');
+	 assert.equal(response.buttons.length,3);
+	 assert.equal(response.buttons[0][0].url,links.community);
+	 assert.equal(response.buttons[1][0].text,'DM Admin');
+	 assert.equal(response.buttons[1][0].url,links.support);
+	 assert.equal(response.buttons[2][0].text,'Community reviews and performance');
+	 assert.equal(response.buttons[2][0].callback_data,'community_reviews');
 });
 test('frequency preferences remain reversible after automatic subscription',()=>{assert.equal(reply('pref_performance').changes.preference,'performance_only');assert.equal(reply('pref_performance').changes.consent,undefined);assert.equal(reply('pref_standard').changes.preference,'standard');});
-test('main menu has the two welcome actions and each existing submenu has a back button',()=>{
- const main=reply('menu:main');
- assert.equal(main.buttons.length,2);
+test('main menu has the three welcome actions and each existing submenu has a back button',()=>{
+	 const main=reply('menu:main');
+	 assert.equal(main.buttons.length,3);
  for(const input of ['menu:systems','menu:results','menu:starter','menu:support']) {
    const submenu=reply(input);
    assert.ok(submenu.buttons.flat().some(button=>button.callback_data==='menu:main'));
