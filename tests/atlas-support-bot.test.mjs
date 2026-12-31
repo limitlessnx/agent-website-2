@@ -19,15 +19,23 @@ test('support bot sends the customized introduction on Start within Telegram len
  assert.equal(response.needsAi,false);
 });
 
-test('quick replies and slash commands map into the existing onboarding steps',()=>{
+test('Start onboarding sends the supplied seven-step instructions with both support contacts',()=>{
  assert.equal(normalizeSupportInput('Start onboarding'),'onboarding');
  assert.equal(normalizeSupportInput('Yes, I have an account'),'account');
  assert.equal(normalizeSupportInput('No, I need to register'),'register');
  assert.equal(normalizeSupportInput('Funding completed'),'connect');
  assert.equal(normalizeSupportInput('/help'),'/menu');
  const first=supportBotResponse('Start onboarding');
- assert.match(first.text,/Do you already have a Lirunex account/);
- assert.deepEqual(first.replyMarkup.keyboard[0].map(button=>button.text),['Yes, I have an account','No, I need to register']);
+ assert.match(first.text,/^🚀 HOW TO JOIN GENCOUV COPY TRADING ON LIRUNEX/);
+ for(const step of ['STEP 1: REGISTER YOUR LIRUNEX ACCOUNT','STEP 2: VERIFY YOUR ACCOUNT','STEP 3: CREATE YOUR TRADING ACCOUNT','STEP 4: FUND YOUR ACCOUNT','STEP 5: CHOOSE YOUR GENCOUV COPY TRADING PROFILE','STEP 6: SUBSCRIBE TO YOUR PREFERRED PROFILE','STEP 7: CONFIRM YOUR SUBSCRIPTION']) assert.ok(first.text.includes(step),`missing ${step}`);
+ assert.ok(first.text.includes('https://client.lirunex.com/'));
+ assert.ok(first.text.includes('moneyManagerPublishRequestId=8714'));
+ assert.ok(first.text.includes('moneyManagerPublishRequestId=1650'));
+ assert.match(first.text,/@gencouvsupport/);
+ assert.match(first.text,/@limitessdtrader/);
+ assert.ok(first.text.length<=4096,'onboarding fits within Telegram message limits');
+ assert.deepEqual(first.replyMarkup,supportMainKeyboard);
+ assert.equal(first.needsAi,false);
 });
 
 test('registration gives the approved broker link and credential warning',()=>{
