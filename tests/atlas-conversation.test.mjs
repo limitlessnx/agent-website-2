@@ -15,7 +15,7 @@ test('start automatically subscribes and exposes Join Community, DM Admin and Co
 	 assert.equal(response.buttons.length,3);
 	 assert.equal(response.buttons[0][0].url,links.community);
 	 assert.equal(response.buttons[1][0].text,'DM Admin');
-	 assert.equal(response.buttons[1][0].url,links.support);
+	 assert.equal(response.buttons[1][0].url,links.supportBot);
 	 assert.equal(response.buttons[2][0].text,'Community reviews and performance');
 	 assert.equal(response.buttons[2][0].url,links.reviews);
 });
