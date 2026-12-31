@@ -17,7 +17,12 @@ test('start automatically subscribes and exposes Join Community, DM Admin and Co
 	 assert.equal(response.buttons[1][0].text,'DM Admin');
 	 assert.equal(response.buttons[1][0].url,links.support);
 	 assert.equal(response.buttons[2][0].text,'Community reviews and performance');
-	 assert.equal(response.buttons[2][0].callback_data,'community_reviews');
+	 assert.equal(response.buttons[2][0].url,links.reviews);
+});
+test('legacy reviews callback and results submenu open the review group',()=>{
+ const reviews=reply('community_reviews');
+ assert.equal(reviews.buttons[0][0].url,links.reviews);
+ assert.equal(reply('menu:results').buttons[0][0].url,links.reviews);
 });
 test('frequency preferences remain reversible after automatic subscription',()=>{assert.equal(reply('pref_performance').changes.preference,'performance_only');assert.equal(reply('pref_performance').changes.consent,undefined);assert.equal(reply('pref_standard').changes.preference,'standard');});
 test('main menu has the three welcome actions and each existing submenu has a back button',()=>{
@@ -41,7 +46,7 @@ test('common questions get risk-aware answers without changing subscriber state'
  assert.match(reply('what are the fees?').text,/Gencouv strategy fees in writing/);
  assert.match(reply('can i withdraw profits?').text,/official broker portal/);
  assert.match(reply('is this guaranteed safe?').text,/cannot guarantee/);
- assert.match(reply('show performance').text,/Performance images and community reviews will be added here/);
+ assert.match(reply('show performance').text,/Join the community reviews group to view subscriber feedback and performance screenshots/);
  for (const question of ['can i withdraw profits?', 'do not unsubscribe me', 'what are the fees?']) assert.deepEqual(reply(question).changes, {});
 });
 test('existing onboarding actions remain available without promoting reported statuses to verified',()=>{
