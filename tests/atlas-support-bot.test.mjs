@@ -12,7 +12,10 @@ test('support bot sends the customized introduction on Start within Telegram len
  assert.match(response.text,/30–35% profit split/);
  assert.match(response.text,/WhatsApp: \+3369895363/);
  assert.ok(response.text.length <= 4096);
+ assert.doesNotMatch(response.text,/check the Pinned Messages \/ Community Reviews button first/i);
+ assert.doesNotMatch(response.text,/We Only Take 30% Profit Share/);
  assert.deepEqual(response.replyMarkup,supportMainKeyboard);
+ assert.deepEqual(response.replyMarkup.keyboard.flat().map(button=>button.text),['Start onboarding','Ask a question','Contact LimitlessDTrader']);
  assert.equal(response.needsAi,false);
 });
 
@@ -33,13 +36,15 @@ test('registration gives the approved broker link and credential warning',()=>{
  assert.match(response.text,/Never send passwords, one-time codes or identity documents/);
 });
 
-test('admin escalation directs to the human admin without claiming a request was recorded',()=>{
- const response=supportBotResponse('Contact Admin');
- assert.match(response.text,/@limitlessn/);
+test('contact action directs to the requested human Telegram account',()=>{
+ const response=supportBotResponse('Contact LimitlessDTrader');
+ assert.match(response.text,/@limitlessdtrader/);
+ assert.match(response.text,/https:\/\/t\.me\/limitlessdtrader/);
+ assert.doesNotMatch(response.text,/@limitlessn\b/);
  assert.doesNotMatch(response.text,/request has been recorded/i);
 });
 
-test('reviews route opens the review group and questions get credential-safety guidance',()=>{
+test('reviews route remains available by direct request and questions get credential-safety guidance',()=>{
  const reviews=supportBotResponse('Community reviews');
  assert.ok(reviews.text.includes(links.reviews));
  const question=supportBotResponse('Ask a question');
