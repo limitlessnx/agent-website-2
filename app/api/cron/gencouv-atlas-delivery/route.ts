@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { deliverAtlas } from "@/lib/atlas/delivery";
 import { deliverAtlasAdminNotification } from "@/lib/atlas/admin-delivery";
 import { deliverAtlasFollowup } from "@/lib/atlas/followup-delivery";
-import { deliverAtlasReportPreview, deliverAtlasBroadcast, deliverAtlasBroadcastSummary } from "@/lib/atlas/broadcast-delivery";
+import { deliverAtlasReportPreview, deliverAtlasCampaignPreview, deliverAtlasBroadcast, deliverAtlasBroadcastSummary } from "@/lib/atlas/broadcast-delivery";
 import { deliverAtlasAlert } from "@/lib/atlas/alert-delivery";
 import { supabaseRest } from "@/lib/supabase-server-rest";
 export const runtime="nodejs";
@@ -29,7 +29,7 @@ export async function GET(request:Request) {
    await supabaseRest("rpc/gencouv_atlas_schedule_followups",{method:"POST",body:"{}"});
    if(Date.now()<deadline && await deliverAtlasFollowup(token)) followups++;
   }
-  let previews=0,broadcasts=0,summaries=0;
+  let previews=0,campaignPreviews=0,broadcasts=0,summaries=0;
   if(process.env.GENCOUV_ATLAS_BROADCASTS_ENABLED==="true") {
    await supabaseRest("gencouv_atlas_reports?preview_state=eq.sending&preview_lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({preview_state:"uncertain"})});
    await supabaseRest("gencouv_atlas_broadcast_deliveries?state=eq.sending&lease_at=lt."+encodeURIComponent(new Date(Date.now()-120000).toISOString()),{method:"PATCH",body:JSON.stringify({state:"uncertain"})});
@@ -37,6 +37,7 @@ export async function GET(request:Request) {
    await supabaseRest("rpc/gencouv_atlas_reconcile_broadcasts",{method:"POST",body:"{}"});
    if(process.env.GENCOUV_ATLAS_FRIDAY_ENABLED==="true") await supabaseRest("rpc/gencouv_atlas_schedule_friday",{method:"POST",body:"{}"});
    if(Date.now()<deadline && await deliverAtlasReportPreview(token,adminId)) previews++;
+   if(Date.now()<deadline && await deliverAtlasCampaignPreview(token,adminId)) campaignPreviews++;
    while(Date.now()<deadline && broadcasts<80 && await deliverAtlasBroadcast(token)) {
     broadcasts++;
     // Stay below Telegram's general broadcast rate while preserving worker time.
@@ -44,6 +45,6 @@ export async function GET(request:Request) {
    }
    if(Date.now()<deadline && await deliverAtlasBroadcastSummary(token,adminId)) summaries++;
   }
-  return Response.json({processed:count,notifications,alerts,followups,previews,broadcasts,summaries});
+  return Response.json({processed:count,notifications,alerts,followups,previews,campaignPreviews,broadcasts,summaries});
  } catch {return Response.json({error:"Delivery worker failed"},{status:503});}
 }

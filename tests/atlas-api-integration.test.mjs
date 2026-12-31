@@ -56,7 +56,7 @@ test('report intake and numeric-admin approval remain versioned and replay safe 
    if(url==='rpc/gencouv_atlas_report_control')return (await db.query('select public.gencouv_atlas_report_control($1,$2,$3,$4,$5,$6) as ok',[p.p_id,p.p_version,p.p_actor,p.p_action,p.p_commentary,p.p_scheduled_at])).rows[0].ok;
    throw Error('Unexpected database request: '+url);
   };
-  const api=load(new URL('../lib/atlas/broadcast-input.ts',import.meta.url).pathname,{'@/lib/supabase-server-rest':{supabaseRest},'@/lib/atlas/broadcast-input.mjs':broadcastInput},'',{AbortSignal,fetch:async()=>({ok:true})});
+  const api=load(new URL('../lib/atlas/broadcast-input.ts',import.meta.url).pathname,{'@/lib/supabase-server-rest':{supabaseRest},'@/lib/atlas/broadcast-input.mjs':broadcastInput,'@/lib/atlas/broadcast-delivery':{deliverAtlasCampaignPreview:async()=>true}},'',{AbortSignal,fetch:async()=>({ok:true})});
   const post={update_id:10,message:{chat:{id:-100,type:'supergroup'},from:{id:123},text:'#atlas_performance\nLoss -5%'}};
   assert.equal(await api.handleAtlasBroadcastUpdate(post,'synthetic-token'),true);assert.equal(await api.handleAtlasBroadcastUpdate(post,'synthetic-token'),true);
   assert.equal((await db.query('select count(*)::int as n from public.gencouv_atlas_reports')).rows[0].n,1);
