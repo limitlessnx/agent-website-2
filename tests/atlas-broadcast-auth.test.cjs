@@ -38,9 +38,14 @@ test('campaign command creates a preview only for the numeric private admin and 
   assert.equal(await api.handleAtlasBroadcastUpdate(command,'synthetic'),true);
   assert.equal(calls[0].url,'rpc/gencouv_atlas_capture_campaign');assert.equal(calls[0].data.p_actor,123);assert.equal(calls[0].data.p_text,'New plain-text announcement');
   assert.deepEqual(previews,[['synthetic','123',44]]);
+  const photoCommand={update_id:92,message:{chat:{id:123,type:'private'},from:{id:123},photo:[{file_id:'small-photo'},{file_id:'large-photo'}],caption:'/campaign Image caption'}};
+  assert.equal(await api.handleAtlasBroadcastUpdate(photoCommand,'synthetic'),true);
+  assert.equal(calls[1].url,'rpc/gencouv_atlas_capture_campaign');assert.equal(calls[1].data.p_text,'Image caption');
+  assert.equal(calls[1].data.p_media_type,'photo');assert.equal(calls[1].data.p_media_file_id,'large-photo');
+  assert.deepEqual(previews[1],['synthetic','123',44]);
   const callback={update_id:91,callback_query:{id:'campaign-action',from:{id:123},message:{chat:{id:123,type:'private'}},data:'atlas_campaign:approve:44:1'}};
   assert.equal(await api.handleAtlasBroadcastUpdate(callback,'synthetic'),true);
-  assert.equal(calls[1].url,'rpc/gencouv_atlas_campaign_control');assert.equal(calls[1].data.p_action,'approve');assert.equal(calls[1].data.p_id,44);
+  assert.equal(calls[2].url,'rpc/gencouv_atlas_campaign_control');assert.equal(calls[2].data.p_action,'approve');assert.equal(calls[2].data.p_id,44);
   assert.equal(telegram[0].payload.text.includes('Campaign approved'),true);
  } finally {keys.forEach((k,i)=>{if(previous[i]===undefined)delete process.env[k];else process.env[k]=previous[i];});}
 });

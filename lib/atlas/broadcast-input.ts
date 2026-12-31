@@ -2,7 +2,7 @@ import {supabaseRest} from "@/lib/supabase-server-rest";
 import {parseBroadcastUpdate} from "@/lib/atlas/broadcast-input.mjs";
 import {deliverAtlasCampaignPreview} from "@/lib/atlas/broadcast-delivery";
 
-type Parsed = {kind:"capture"|"command"|"callback"|"campaign_command"|"campaign_callback"|"rejected";reason?:string;action?:string;id?:number;version?:number;value?:string;callbackId?:string;updateId?:number;sourceChat?:number;actor?:number;text?:string;mediaType?:string|null;mediaId?:string|null};
+type Parsed = {kind:"capture"|"command"|"callback"|"campaign_command"|"campaign_callback"|"campaign_rejected"|"rejected";reason?:string;action?:string;id?:number;version?:number;value?:string;callbackId?:string;updateId?:number;sourceChat?:number;actor?:number;text?:string;mediaType?:string|null;mediaId?:string|null};
 
 async function sendAdminMessage(token:string,adminId:string,text:string) {
   await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{
@@ -22,18 +22,23 @@ export async function handleAtlasBroadcastUpdate(body:unknown,token:string) {
     await sendAdminMessage(token,admin,`Atlas could not capture a tagged performance report: ${event.reason}. Please submit a supported single message.`);
     return true;
   }
+  if(event.kind==="campaign_rejected") {
+    await sendAdminMessage(token,admin,event.reason||"Campaigns support one photo only; albums and other attachments are not supported.");
+    return true;
+  }
   if(event.kind==="campaign_command") {
     const text=(event.text||"").trim();
     if(!text) {
-      await sendAdminMessage(token,admin,"Usage: /campaign Your message here\n\nAtlas will show you a preview and eligible audience count before anything is sent. Campaigns currently support plain text.");
+      await sendAdminMessage(token,admin,"Usage: /campaign Your message here\n\nFor a photo campaign, attach one photo and put /campaign followed by the caption in the photo caption. Albums and other attachments are not supported. Atlas will preview the image, caption, and eligible audience before anything is sent.");
       return true;
     }
-    if(text.length>3500) {
-      await sendAdminMessage(token,admin,"That campaign is too long. Please keep the message under 3,500 characters so the risk and opt-out information fit.");
+    const maxLength=event.mediaType==="photo"?650:3500;
+    if(text.length>maxLength) {
+      await sendAdminMessage(token,admin,event.mediaType==="photo"?"That photo campaign caption is too long. Please keep your caption under 650 characters so the preview, risk, and opt-out information fit within Telegram's photo-caption limit.":"That campaign is too long. Please keep the message under 3,500 characters so the risk and opt-out information fit.");
       return true;
     }
     const created=(await supabaseRest<{campaign_id:number;version:number}[]>("rpc/gencouv_atlas_capture_campaign",{
-      method:"POST",body:JSON.stringify({p_update_id:event.updateId,p_actor:Number(admin),p_text:text}),
+      method:"POST",body:JSON.stringify({p_update_id:event.updateId,p_actor:Number(admin),p_text:text,p_media_type:event.mediaType??null,p_media_file_id:event.mediaId??null}),
     }))[0];
     if(!created) {
       await sendAdminMessage(token,admin,"Atlas did not create a new campaign draft. This Telegram update may already have been handled; send /campaign again to create a fresh draft.");

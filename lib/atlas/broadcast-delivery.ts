@@ -48,7 +48,7 @@ export async function deliverAtlasCampaignPreview(token:string,adminId:string,ca
   const text=`Campaign preview #${report.id}, version ${report.version}\nEligible Atlas audience: ${audience?.eligible_count??0}\nOnly opted-in, non-blocked users are included. /stop and the 24-hour delivery cooldown are enforced.\n\n`+content(report.original_text,"",null,null,"campaign");
   let state="uncertain";
   try {
-    const {result,data}=await send(token,messagePayload(adminId,text,null,null,buttons));
+    const {result,data}=await send(token,messagePayload(adminId,text,report.media_type,report.media_file_id,buttons));
     if(result.ok&&data.ok===true) state="sent";
     else if(data.error_code===429) state="pending";
     else if(data.ok===false&&data.error_code&&data.error_code<500) state="failed";
