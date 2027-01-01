@@ -11,11 +11,14 @@ test('support bot sends the customized introduction on Start within Telegram len
  assert.match(response.text,/^Thanks for reaching out!/);
  assert.match(response.text,/October–December system upgrade that saw over 2000% on early runs/);
  assert.match(response.text,/\$10,000 Deposit ➡️ Target: \$100,000/);
- assert.match(response.text,/30–35% profit split/);
+ assert.match(response.text,/\nNote: we get a 30% profit split on generated profits only\./);
+ assert.doesNotMatch(response.text,/🟢 Note: we get/);
  assert.match(response.text,/WhatsApp: \+3369895363/);
  assert.ok(response.text.length <= 4096);
  assert.doesNotMatch(response.text,/check the Pinned Messages \/ Community Reviews button first/i);
- assert.doesNotMatch(response.text,/We Only Take 30% Profit Share/);
+ assert.doesNotMatch(response.text,/30–35% profit split/);
+ assert.match(response.text,/And If you prefer to buy and manage your own bot license, just let us know in the DM\./);
+ assert.match(response.text,/Let me know if you are ready to get started so we can onboard you right away!\n\$ To Talk with us, below is my contact\n- WhatsApp: \+3369895363/);
  assert.deepEqual(response.replyMarkup,supportMainKeyboard);
  assert.deepEqual(response.replyMarkup.keyboard.flat().map(button=>button.text),['Start onboarding','Ask a question','Contact LimitlessDTrader']);
  assert.equal(response.needsAi,false);
@@ -51,7 +54,7 @@ test('contact action directs to the requested human Telegram account',()=>{
  assert.doesNotMatch(response.text,/request has been recorded/i);
 });
 
-test('off-step answers cite official Lirunex pages and retain an active step without invoking AI',()=>{
+test('off-step answers are direct, factual, linked to relevant Lirunex pages, and do not invoke AI',()=>{
  const answer=supportBotResponse('How do deposits work?');
  assert.match(answer.text,/Finance area/);
  assert.match(answer.text,/methods, minimums, currencies, fees, and processing times vary/i);
@@ -59,31 +62,31 @@ test('off-step answers cite official Lirunex pages and retain an active step wit
  assert.equal(answer.needsAi,false);
  const copy=supportBotResponse('How does copy trading work?');
  assert.match(copy.text,/existing Lirunex trading account/);
- assert.match(copy.text,/market risk/);
+ assert.match(copy.text,/provider fees vary by strategy/);
+ assert.doesNotMatch(copy.text,/review the strategy|no guaranteed profit|market risk/i);
  assert.match(copy.text,/https:\/\/lirunex\.com\/what-is-copy-trading-follower-and-provider-guide\//);
 });
 
-test('uncertain off-step questions are not guessed and risky details are kept out of Telegram',()=>{
+test('uncertain off-step questions get a short uncertainty answer without exposing response rules',()=>{
  const response=supportBotResponse('What is my exact regional withdrawal limit?');
- assert.match(response.text,/can’t confirm.*from the official Lirunex information/i);
- assert.match(response.text,/@gencouvsupport/);
- assert.match(response.text,/@limitessdtrader/);
- assert.match(response.text,/Never share passwords or one-time codes/);
+ assert.match(response.text,/can’t confirm yours/i);
+ assert.doesNotMatch(response.text,/official Lirunex information|Never share|@gencouvsupport|@limitessdtrader/i);
  assert.equal(response.needsAi,false);
  const security=supportBotResponse('Is this login link genuine?');
- assert.match(security.text,/official domain-verification guidance/);
+ assert.match(security.text,/I can’t verify that link or account/);
  assert.match(security.text,/https:\/\/lirunex\.com\/fraud-awareness\//);
 });
 
-test('Gencouv-specific copied-lot setting is not misrepresented as Lirunex policy',()=>{
+test('copied-lot FAQ does not present an unconfirmed value as Lirunex information or disclose internal rules',()=>{
  const response=supportBotResponse('How do I set copied lot to 0.01?');
- assert.match(response.text,/part of the Gencouv instructions in Step 6/);
- assert.match(response.text,/can’t confirm that setting from the official Lirunex pages/);
+ assert.match(response.text,/does not specify a value for the copied-lot setting/);
+ assert.doesNotMatch(response.text,/Gencouv instructions|Step 6|official Lirunex pages/i);
 });
 
-test('support question and reminder opt-out preserve the onboarding progress',()=>{
+test('support question prompt is minimal while reminder opt-out preserves onboarding progress',()=>{
  const question=supportBotResponse('Ask a question');
- assert.match(question.text,/answer from official Lirunex information/);
+ assert.equal(question.text,'What would you like to know?');
+ assert.doesNotMatch(question.text,/official|password|one-time|identity document/i);
  const stop=supportBotResponse('/stop');
  assert.match(stop.text,/stop onboarding reminders/);
  assert.match(stop.text,/only affects reminders from this support bot/);
